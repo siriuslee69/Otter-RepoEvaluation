@@ -113,3 +113,10 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: door-check prints nothing for this repo (a site that is right carries `# otter: door <word> <reason>`).
   needs: nobody
   plan: the three waitForExit() calls get a timeout (the job's own limit, then terminate); the three RE-READ sites are reviewed one by one: a plain character or extension test followed by a use of the same text is mostly fine and gets a written reason, a real check-then-decode is folded into one routine.
+
+- [ ] ui-check: report NO BACK (a window without one back() reached by Escape AND the mouse back button) and OWN CHOOSER (an owlkettle app that shows GTK's FileChooserDialog).
+  why: UI.md 7 "Back is one routine, reached four ways" and "A file chooser is Atlas-Explorer" (user 2026-11-25: "mouse back und esc für menüführung ... in die conventions und otter").
+  start: tools/agent_hooks/ui-check.sh ../Draupnir-ExpertForge-ui (passes today without looking at either)
+  done when: owlkettle sources with views but no `BackCapture` print NO BACK; web sources need a keydown Escape and a mouseup button 3 on document; `FileChooserDialog` in an owlkettle app prints OWN CHOOSER; a test holds a good and a bad fixture for each.
+  needs: nobody
+  plan: two greps in ui-hints.sh first (MAYBE lines), promoted to flush-check findings once the Atlas apps pass; Atlas-Taskbar and Atlas-Explorer still read back through their own captures (TODOs in those repos).
