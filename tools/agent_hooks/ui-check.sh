@@ -16,6 +16,11 @@
 #   CLICKS       handlers that stop a click from reaching its       open menus never
 #                target                                             swallow a click
 #   MOTION       no transition anywhere in the styles               0.3 s animations
+#   FLUSH ...    wrapper padding, fading edges, corners that differ     UI.md 12 (see
+#                at rest and in a state, glyphs outside the glyph       flush-check.sh)
+#                cell, a name said twice, a label above its field,
+#                gradient fields, small handles, always-on scrollbars,
+#                a line that appears while work runs
 #   MAYBE ...    guesses from ui-hints.sh: contrast, sizes, glyphs,  (see that file)
 #                settings, padding ... They do not stop a hand-over.
 set -uo pipefail
@@ -95,6 +100,10 @@ clicks=$(printf '%s\n' "$ui" | grep -E '\.(js|html)$' | while read -r f; do awk 
 if [ -n "$css" ] && ! printf '%s\n' "$css" | xargs -r grep -qE 'transition' 2>/dev/null; then
   add "MOTION — no transition in any style sheet. Hover, open and close want a short one (UI.md)."
 fi
+
+# --- FLUSH RULES (UI.md 12): read by flush-check.sh -------------------------------
+flush=$("$here/flush-check.sh" "$root" 2>/dev/null)
+[ -n "$flush" ] && add "$flush"
 
 # --- MAYBE: guesses that never stop a hand-over (ui-hints.sh) ----------------------
 hints=$("$here/ui-hints.sh" "$root" 2>/dev/null)

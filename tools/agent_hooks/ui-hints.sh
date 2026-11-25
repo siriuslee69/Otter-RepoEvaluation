@@ -291,6 +291,18 @@ if [ -n "$uifiles" ] && printf '%s\n' "$uifiles" | grep -qiE 'setting|prefs|conf
 fi
 hint SETTINGS "settings that may be missing (found by what the program has; UI.md 2.1 and 8). Each is built through all six steps, or struck out in docs/ui-plan.md with a reason." "$(printf '%s' "$settings" | head -6)"
 
+# --- SENTENCE -------------------------------------------------------------------------------
+sentence=$(printf '%s\n' "$owl" | xargs -r grep -nP '(?:text\s*=\s*|line\()"(?:[^" ]+ ){6,}[^" ]+\."' 2>/dev/null)
+hint SENTENCE "a sentence of seven words or more that explains something. The UI shows data; an explanation is a tooltip, or nothing (UI.md 12.12)." "$sentence"
+
+# --- BLOCKING -------------------------------------------------------------------------------
+blocking=$(printf '%s\n' "$owl" | xargs -r grep -lE '^viewable|gui:' 2>/dev/null | xargs -r grep -nE '\b(readFile|parseFile|walkDir|execProcess|execCmd|sleep|dirExists|fileExists|getFileSize|openGeist|catalogRows)\(' 2>/dev/null | grep -v 'otter: ui startup')
+hint BLOCKING "a file or database call in a file that builds widgets. Everything that can wait runs on a worker; the UI thread builds and reads results (UI.md 12.13). Start-up code says so: # otter: ui startup <why>." "$blocking"
+
+# --- CORNER SOURCE --------------------------------------------------------------------------
+corner=$(printf '%s\n' "$owl" | xargs -r grep -nE '(roundBoxPath|cornerBoxPath|roundRect)\([^)]*, *[0-9.]+ *\)' 2>/dev/null)
+hint "CORNER SOURCE" "a shape drawn with its own radius number. A drawn shape and the button over it take their corners from ONE named value, or hover and focus boxes get other corners (UI.md 12.2)." "$corner"
+
 [ -n "${out//[[:space:]]/}" ] || exit 0
 printf '%s' "$out"
 exit 1
