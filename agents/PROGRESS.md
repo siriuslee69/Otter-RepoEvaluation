@@ -608,3 +608,11 @@ Notes:
   fix has a regression test, and the new tests fail on the code from before.
   Open: the layout hint cannot move `isFunctionStartLine` because Nim needs
   declaration order; the check should respect it.
+
+## 2026-11-30: conservative default-value suggestion
+
+`nim-check.sh` now spots the narrow case where a typed, single-variable `var`
+is followed (ignoring blank/comment lines) by its same-indent, single-line
+assignment. It prints the candidate initializer as a review suggestion and
+never rewrites source. Branch-aware first-write analysis remains open. The
+README documents the checker boundary.

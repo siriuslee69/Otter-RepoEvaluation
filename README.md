@@ -94,6 +94,12 @@ tools/agent_hooks/nim-check.sh src/protocols/example.nim
 tools/agent_hooks/otter-gate.sh --force .
 ```
 
+The single-file `nim-check.sh` also suggests an initializer when a typed
+single-variable declaration is immediately followed (ignoring blank/comment
+lines) by a same-indent, single-line assignment. This is a review candidate,
+not an automatic rewrite; the checker deliberately does not infer defaults
+across branches, multi-line expressions, or intervening code.
+
 New report lines are printed and added to `.otter/reported-findings.log` in
 that repository. Later runs leave already recorded lines out of the report.
 When a finding points to source code, Otter matches the file, source line text,

@@ -40,7 +40,7 @@ for f in "$@"; do
   out=$(MAXN="$MAX_PER_FILE" awk '
   function flag(line, msg) { if (n < max) { n++; printf "%s:%d  %s\n", FILENAME, line, msg } }
   BEGIN { max = ENVIRON["MAXN"] + 0; if (max <= 0) max = 24 }
-  FNR == 1 { inBlock = 0; open = 0 }
+  FNR == 1 { inBlock = 0; open = 0; pendingName = "" }
 
   # Mask string contents before applying declaration rules. The program in a
   # triple-quoted test fixture is data, not another declaration in this file.
@@ -64,6 +64,33 @@ for f in "$@"; do
     return out
   }
   { sub(/\r$/, ""); rawLine = $0; $0 = codeOf($0) }
+
+  # Recommend a default only for the narrow, mechanically clear case:
+  # a typed single-variable declaration is immediately followed (ignoring
+  # blank/comment lines) by its same-indent, single-line assignment. This is
+  # advisory; moving an initializer can still change semantics in other cases.
+  {
+    if (pendingName != "" && $0 !~ /^[[:space:]]*$/) {
+      match($0, /^[[:space:]]*/)
+      assignIndent = RLENGTH
+      assignment = $0
+      sub(/^[[:space:]]*/, "", assignment)
+      if (assignIndent == pendingIndent &&
+          index(assignment, pendingName) == 1) {
+        rhs = substr(assignment, length(pendingName) + 1)
+        if (rhs ~ /^[[:space:]]*=[[:space:]]*[^=]/) {
+          rawExpr = rawLine
+          sub(/^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*/, "", rawExpr)
+          if (note != "" && length(rawExpr) >= length(note))
+            rawExpr = substr(rawExpr, 1, length(rawExpr) - length(note))
+          sub(/[[:space:]]+$/, "", rawExpr)
+          if (rawExpr != "" && openOf($0) == 0 && $0 !~ /;/)
+            flag(pendingLine, "immediate first assignment suggests `var " pendingName ": " pendingType " = " rawExpr "` — review before accepting")
+        }
+      }
+      pendingName = ""
+    }
+  }
 
   # How many brackets a line leaves open; strings and comments do not count.
   #   "parts: tuple[a: int, b: int] = ("   -> 1   the value goes on below
@@ -140,6 +167,21 @@ for f in "$@"; do
       flag(NR, "repeated `" kw "` on consecutive lines — indent them into one `" kw ":` block")
     prevKw = kw; prevInd = ind; prevNR = NR
     if (kw == "var" && $0 !~ /=/ && $0 ~ /:/) flag(NR, "`var` without a default value — initialize it")
+    if (kw == "var" && $0 !~ /=/ && $0 ~ /:/) {
+      declaration = $0
+      sub(/^[[:space:]]*var[[:space:]]+/, "", declaration)
+      candidateName = declaration
+      sub(/[[:space:]]*:.*/, "", candidateName)
+      candidateType = declaration
+      sub(/^[^:]*:[[:space:]]*/, "", candidateType)
+      sub(/[[:space:]]+$/, "", candidateType)
+      if (candidateName ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && candidateType != "") {
+        pendingName = candidateName
+        pendingType = candidateType
+        pendingLine = NR
+        pendingIndent = ind
+      }
+    }
     next
   }
   { if ($0 !~ /^[[:space:]]*$/) prevKw = "" }
