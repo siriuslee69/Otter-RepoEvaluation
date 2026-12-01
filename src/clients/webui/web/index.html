@@ -136,6 +136,15 @@
               <span id="zoom-label" class="zoom-label">100%</span>
               <button id="zoom-in-btn" class="utility-zoom-btn" type="button" aria-label="Zoom in">+</button>
             </div>
+            <button id="theme-toggle-btn" class="menu-item utility-theme-btn" type="button" aria-pressed="false" title="Switch to light theme">
+              <span class="menu-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"></path>
+                </svg>
+              </span>
+              <span class="theme-toggle-label">Dark</span>
+            </button>
             <div class="top-status">
               <span id="host-pill" class="status-pill">host</span>
               <span id="summary-pill" class="status-pill quiet">idle</span>
@@ -456,6 +465,7 @@
 
   <script src="app_core.js"></script>
   <script src="app_chrome.js"></script>
+  <script src="app_flows.js"></script>
   <script src="app.js"></script>
   <script src="app_layers.js"></script>
   <script src="app_start.js"></script>

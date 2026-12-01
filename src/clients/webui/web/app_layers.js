@@ -690,6 +690,27 @@
 
   async function renderEdges(view) {
     const token = ++state.edgeRenderToken;
+    if (window.OtterFlows) {
+      await window.OtterFlows.renderFlowEdges({
+        svgEl: els.graphEdges,
+        view,
+        scope: state.activeScopeIds,
+        functionById: state.functionById,
+        nodeKindFor,
+        selectedNodeId: () => state.selectedNodeId,
+        graphCanvasEl: els.graphCanvas,
+        showTooltipText,
+        hideTooltip,
+        onPickNode: (nodeId) => {
+          state.selectedNodeId = nodeId;
+          renderSelectedMeta();
+          window.OtterFlows.syncHighlights(state.selectedNodeId, els.graphCanvas);
+        },
+        isCurrentToken: () => token === state.edgeRenderToken,
+        nextFrame
+      });
+      return;
+    }
     els.graphEdges.innerHTML = '';
     const scope = state.activeScopeIds;
     let fragment = document.createDocumentFragment();
@@ -720,6 +741,10 @@
     const nodeKind = nodeKindFor(node.id);
     const stats = nodeDisplaySize(node);
     const ghosted = !!(state.activeScopeIds && !state.activeScopeIds.has(node.id));
+    const flowMeta = window.OtterFlows ? window.OtterFlows.nodeMeta(node.role, nodeKind) : { tone: 'var(--green)', glyph: 'code' };
+    const visibleEdges = state.currentView?.edges || [];
+    const hasIncoming = visibleEdges.some((e) => e.calleeId === node.id);
+    const hasOutgoing = visibleEdges.some((e) => e.callerId === node.id);
     const kindBadge = nodeKind === 'api'
       ? '<span class="node-kind api" data-tooltip="API or endpoint entry point.">API</span>'
       : (nodeKind === 'init'
@@ -733,45 +758,70 @@
     card.style.setProperty('--node-width-current', `${pos.width}px`);
     card.style.setProperty('--node-height', `${pos.height}px`);
     card.style.setProperty('--cluster-color', moduleColor(node.modulePath || node.sourcePath || 'unknown'));
+    card.style.setProperty('--role-tone', flowMeta.tone);
     const inputs = inputSockets(node);
     const outputs = outputSockets(node);
     const expanded = state.expandedNodes.has(node.id);
+    const inPortHtml = window.OtterFlows ? window.OtterFlows.portSvg('in', hasIncoming, flowMeta.tone) : '';
+    const outPortHtml = window.OtterFlows ? window.OtterFlows.portSvg('out', hasOutgoing, flowMeta.tone) : '';
+    const glyphHtml = window.OtterFlows
+      ? `<span class="node-glyph" aria-hidden="true">${window.OtterFlows.glyphSvg(flowMeta.glyph)}</span>`
+      : '';
     card.innerHTML = `
-      <div class="node-header">
-        <div class="node-title-wrap">
-          <div class="node-title" data-tooltip="${escapeHtml(`${node.name}\n${node.signature || ''}\nrole: ${node.role || 'unknown'}`)}">${escapeHtml(node.name)}</div>
-          <div class="node-subtitle" data-tooltip="${escapeHtml(`${node.sourcePath || node.modulePath}\nlines ${node.lineStart}-${node.lineEnd}`)}">${escapeHtml(node.modulePath)}:${escapeHtml(node.lineStart)}</div>
-        </div>
-        <div class="node-controls">
-          <span class="node-btn node-ref" draggable="true" title="Reference" data-tooltip="${escapeHtml(`Drag ${node.name} into the refs panel.`)}">Ref</span>
-          <button class="node-btn node-open" title="${heldOpen ? 'Close node' : 'Keep node open'}" data-tooltip="${heldOpen ? 'Close this pinned-open node.' : 'Keep this node expanded after hover.'}">${heldOpen ? '&minus;' : '&#9633;'}</button>
-          <button class="node-btn node-run" title="Run" data-tooltip="${escapeHtml(`Run ${node.name} with generated sample arguments.`)}">&#9654;</button>
-          ${childIds.length ? `<button class="node-btn node-expand" title="${expanded ? 'Collapse direct calls' : 'Expand direct calls'}" data-tooltip="${escapeHtml(`${expanded ? 'Collapse' : 'Expand'} ${childIds.length} direct calls.`)}">${expanded ? '&minus;' : '+'}</button>` : ''}
-        </div>
-      </div>
-      <div class="node-body">
-        <div class="socket-column inputs">${inputs.map((socket) => socketHtml(socket)).join('')}</div>
-        <div class="node-center">
-          ${kindBadge}
-          <span class="role-badge" data-tooltip="${escapeHtml(`Role: ${node.role || 'unknown'}\nconfidence: ${node.roleConfidence || 'n/a'}`)}">${escapeHtml(node.role || 'unknown')}</span>
-          <div class="node-stat-stack">
-            <span class="node-stat-chip">${stats.direct} direct calls</span>
-            <span class="node-stat-chip">${stats.nested} nested calls</span>
+      ${inPortHtml}
+      ${outPortHtml}
+      <div class="node-inner">
+        <div class="node-header">
+          <div class="node-title-group">
+            ${glyphHtml}
+            <div class="node-title-wrap">
+              <div class="node-title" data-tooltip="${escapeHtml(`${node.name}\n${node.signature || ''}\nrole: ${node.role || 'unknown'}`)}">${escapeHtml(node.name)}</div>
+              <div class="node-subtitle" data-tooltip="${escapeHtml(`${node.sourcePath || node.modulePath}\nlines ${node.lineStart}-${node.lineEnd}`)}">${escapeHtml(node.modulePath)}:${escapeHtml(node.lineStart)}</div>
+            </div>
+          </div>
+          <div class="node-controls">
+            <span class="node-btn node-ref" draggable="true" title="Reference" data-tooltip="${escapeHtml(`Drag ${node.name} into the refs panel.`)}">Ref</span>
+            <button class="node-btn node-open" title="${heldOpen ? 'Close node' : 'Keep node open'}" data-tooltip="${heldOpen ? 'Close this pinned-open node.' : 'Keep this node expanded after hover.'}">${heldOpen ? '&minus;' : '&#9633;'}</button>
+            <button class="node-btn node-run" title="Run" data-tooltip="${escapeHtml(`Run ${node.name} with generated sample arguments.`)}">&#9654;</button>
+            ${childIds.length ? `<button class="node-btn node-expand" title="${expanded ? 'Collapse direct calls' : 'Expand direct calls'}" data-tooltip="${escapeHtml(`${expanded ? 'Collapse' : 'Expand'} ${childIds.length} direct calls.`)}">${expanded ? '&minus;' : '+'}</button>` : ''}
           </div>
         </div>
-        <div class="socket-column outputs">${outputs.map((socket) => socketHtml(socket, true)).join('')}</div>
+        <div class="node-body">
+          <div class="socket-column inputs">${inputs.map((socket) => socketHtml(socket)).join('')}</div>
+          <div class="node-center">
+            ${kindBadge}
+            <span class="role-badge" data-tooltip="${escapeHtml(`Role: ${node.role || 'unknown'}\nconfidence: ${node.roleConfidence || 'n/a'}`)}">${escapeHtml(node.role || 'unknown')}</span>
+            <div class="node-stat-stack">
+              <span class="node-stat-chip">${stats.direct} direct</span>
+              <span class="node-stat-chip">${stats.nested} nested</span>
+            </div>
+          </div>
+          <div class="socket-column outputs">${outputs.map((socket) => socketHtml(socket, true)).join('')}</div>
+        </div>
       </div>
       <div class="node-resize"></div>
     `;
     card.addEventListener('mousedown', (event) => startNodeDrag(event, node, card));
-    card.addEventListener('mouseenter', (event) => showTooltipText(tooltipFromEvent(event, node), event.clientX, event.clientY));
+    card.addEventListener('mouseenter', (event) => {
+      if (window.OtterFlows) window.OtterFlows.setHoveredNode(node.id, state.selectedNodeId, els.graphCanvas);
+      showTooltipText(tooltipFromEvent(event, node), event.clientX, event.clientY);
+    });
     card.addEventListener('mousemove', (event) => showTooltipText(tooltipFromEvent(event, node), event.clientX, event.clientY));
-    card.addEventListener('mouseleave', hideTooltip);
+    card.addEventListener('mouseleave', () => {
+      if (window.OtterFlows) window.OtterFlows.setHoveredNode('', state.selectedNodeId, els.graphCanvas);
+      hideTooltip();
+    });
     card.addEventListener('click', (event) => {
       if (state.suppressNodeClick) return;
       if (event.target.closest('.node-btn')) return;
       state.selectedNodeId = node.id;
       renderSelectedMeta();
+      if (window.OtterFlows) {
+        window.OtterFlows.syncHighlights(state.selectedNodeId, els.graphCanvas);
+      } else {
+        els.graphCanvas.querySelectorAll('.node.selected').forEach((el) => el.classList.remove('selected'));
+        card.classList.add('selected');
+      }
       if (event.ctrlKey) focusLayerNode(node.id);
     });
     card.addEventListener('dblclick', () => enterSelectedGroup(node.id));
@@ -793,6 +843,7 @@
       event.stopPropagation();
       state.selectedNodeId = node.id;
       renderSelectedMeta();
+      if (window.OtterFlows) window.OtterFlows.syncHighlights(state.selectedNodeId, els.graphCanvas);
       void runSelectedNode();
     });
     const expandBtn = card.querySelector('.node-expand');
@@ -834,10 +885,43 @@
       }
     }
     els.graphCanvas.appendChild(fragment);
+    if (window.OtterFlows) window.OtterFlows.syncHighlights(state.selectedNodeId, els.graphCanvas);
     if (options.fit) fitView(false);
   }
 
   function installKeyboard() {
+    function stepBack() {
+      if (layerUi.annotationEditor && !layerUi.annotationEditor.classList.contains('hidden')) {
+        state.layerAnnotationTarget = null;
+        layerUi.annotationEditor.classList.add('hidden');
+        return;
+      }
+      if (exitGroup()) return;
+      if (state.selectedNodeId) {
+        state.selectedNodeId = '';
+        renderSelectedMeta();
+        if (window.OtterFlows) window.OtterFlows.syncHighlights('', els.graphCanvas);
+        return;
+      }
+      void renderGraph();
+    }
+
+    if (els.graphShell) {
+      els.graphShell.addEventListener('click', (event) => {
+        if (event.target.closest('.node') || event.target.closest('.flow-wire-hit')) return;
+        if (!state.selectedNodeId) return;
+        state.selectedNodeId = '';
+        renderSelectedMeta();
+        if (window.OtterFlows) window.OtterFlows.syncHighlights('', els.graphCanvas);
+      });
+    }
+
+    document.addEventListener('mouseup', (event) => {
+      if (event.button !== 3) return;
+      event.preventDefault();
+      stepBack();
+    });
+
     window.addEventListener('keydown', (event) => {
       const targetTag = document.activeElement && document.activeElement.tagName;
       const editing = targetTag === 'TEXTAREA' || targetTag === 'INPUT' || targetTag === 'SELECT';
@@ -848,7 +932,7 @@
           if (layerUi.annotationEditor) layerUi.annotationEditor.classList.add('hidden');
           return;
         }
-        if (!exitGroup()) void renderGraph();
+        stepBack();
         return;
       }
       if (editing) return;

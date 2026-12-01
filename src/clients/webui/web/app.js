@@ -580,6 +580,7 @@
   }
 
   function socketColor(socket, outputs = false) {
+    if (window.OtterFlows) return window.OtterFlows.socketTone(socket, outputs);
     const key = `${outputs ? 'out' : 'in'}:${socket.name || ''}:${socket.typeName || ''}`;
     const hash = hashString(key);
     const hue = hash % 360;
@@ -589,6 +590,7 @@
   }
 
   function moduleColor(modulePath) {
+    if (window.OtterFlows) return window.OtterFlows.moduleTone(modulePath);
     const hash = hashString(String(modulePath || 'root'));
     const hue = hash % 360;
     return `hsl(${hue} 68% 58%)`;

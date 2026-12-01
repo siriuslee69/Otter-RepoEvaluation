@@ -24,12 +24,12 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: nobody
   plan: move the three samples that fail on purpose to examples/test_ui/ (they are input for the UI, not tests); add test_child_enabled and test_ui_examples to the test task.
 
-- [ ] The web UI has 144 colours typed in src/clients/webui/web/app.css and no docs/ui-plan.md.
-  why: a typed colour does not switch with the theme.
+- [ ] The web UI has no docs/ui-plan.md.
+  why: without a press budget, layout changes cannot verify which actions deserve top-level space.
   start: tools/agent_hooks/ui-check.sh .
-  done when: ui-check prints nothing.
+  done when: ui-check prints no PLAN finding.
   needs: nobody
-  plan: name each colour once as a CSS variable at the top (glue, separator, recommendation, tiny, active: UI.md), then use the names. Write the press budget for the graph UI (UI.md, "Planning a UI").
+  plan: write the press budget for the graph UI in docs/ui-plan.md (UI.md, "Planning a UI"). (The 144 typed colours in app.css were replaced by Atlas-UIKit CSS variables on 2026-12-01.)
 
 - [ ] src/ holds 23 000 lines and three jobs.
   why: see WORKFLOW.md 2, Def. 4.

@@ -141,11 +141,21 @@ async function webviewHtml(panel, extensionUri) {
   const webDir = sharedWebDir(extensionUri);
   const htmlPath = path.join(webDir, "index.html");
   const cssUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(webDir, "app.css")));
-  const jsUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(webDir, "app.js")));
+  const scripts = [
+    "app_core.js",
+    "app_chrome.js",
+    "app_flows.js",
+    "app.js",
+    "app_layers.js",
+    "app_start.js"
+  ];
   let html = await fs.readFile(htmlPath, "utf8");
   html = html.replace('<script src="/webui.js"></script>', "");
   html = html.replace('href="app.css"', `href="${cssUri.toString()}"`);
-  html = html.replace('src="app.js"', `src="${jsUri.toString()}"`);
+  for (const name of scripts) {
+    const uri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(webDir, name)));
+    html = html.replace(`src="${name}"`, `src="${uri.toString()}"`);
+  }
   return html;
 }
 

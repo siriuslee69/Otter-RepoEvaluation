@@ -1,3 +1,4 @@
+  if (window.OtterFlows) window.OtterFlows.initTheme();
   initLayerPanelUi();
   renderLayerPanel();
   renderNotes();

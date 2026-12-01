@@ -1,6 +1,39 @@
 # Progress
 
-Commit Message: doors: five rules about what a stranger's bytes may do (OUTSIDE NUMBER, OPEN DOOR, RE-READ, SECRET BRANCH, NO DEADLINE), as a command and a hook
+Commit Message: webui: overhaul repo graph visualizer with Atlas-UIKit Flows design
+
+## 2026-12-01 Repo graph visualizer overhaul (Atlas-UIKit Flows design)
+
+Asked: overhaul the Otter repo visualizer (graphs/nodes view of code), confirm whether it is still in Otter vs Ratatoskr, apply the graph design from Atlas-UIKit "Flows", and polish the UI overall.
+
+Confirmed: the interactive repo graph visualizer lives in **Otter-RepoEvaluation** (`src/clients/webui/web/`, hosted by `src/clients/webui/app.nim` and shared by `src/clients/vscode_extension/src/extension.js`). `Ratatoskr-RepoVisualization` was the earlier TUI/starter prototype before the graph engine was merged into `src/protocols/repo_graph/`.
+
+Plan (what goes where and why):
+
+```text
+  part                                           where
+  ---------------------------------------------  ------------------------------------------------
+  Atlas-UIKit Flows graph renderer (flared       src/clients/webui/web/app_flows.js
+    tapered cubic wires, port-end glow,
+    travelling light orbs on hover/select,
+    Atlas input/output ports, role glyphs,
+    wire tooltips, theme toggle, mouse-back)
+  Single-source Atlas token stylesheet (dark     src/clients/webui/web/app.css
+    + light tokens from Atlas-UIKit default.toml,
+    12px glass node plates, dot-grid + corner
+    sheen, unified glass top/side/drawer chrome)
+  Theme toggle control + script wiring           src/clients/webui/web/index.html
+  Wire hover/select + unified node/edge hooks    src/clients/webui/web/app_layers.js, app.js
+  Rewrite all shared script URIs for VS Code     src/clients/vscode_extension/src/extension.js
+```
+
+Done (2026-12-01):
+- Built `src/clients/webui/web/app_flows.js` implementing Atlas-UIKit `network.nim` / `figures.nim` Flows visuals: flared tapered cubic Bezier wires, port-end glow + halo filters, travelling light orbs animated only on hovered/selected wires, interactive wire tooltips + glass pill badges, Atlas input/output edge ports, role glyphs, and Dark/Light theme switching.
+- Consolidated `src/clients/webui/web/app.css` from 3,029 lines of stacked overrides into 870 lines of single-source Atlas-UIKit dark/light tokens (`configs/default.toml`), 12px glass node plates, dot-grid canvas with corner sheen, and unified floating glass chrome.
+- Wired hover/select highlighting, click-canvas-to-deselect, and mouse-back / Escape stepping in `app_layers.js`, and fixed all shared script URI rewrites in `src/clients/vscode_extension/src/extension.js`.
+- Verified: JS syntax check on all 5 scripts, Node smoke check on `OtterFlows`, `nimble buildWebui` (`bin/otter-repo-graph-webui`), and `evaluation/tests/test_repo_graph.nim` (14/14 OK).
+
+---
 
 ## 2026-11-19 (evening) `otter_repo_graph doors`
 
