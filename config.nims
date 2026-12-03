@@ -41,3 +41,11 @@ elif fileExists(thisDir() & "/submodules/Nimble-Tasks/src/preset.nims"):
 else:
   {.error: "Nimble-Tasks/src/preset.nims not found: update the submodule".}
 applyPreset()
+
+## The WebUI app: webui runs every bound callback on its own C thread
+## ("civetweb-wsock"). Nim's own allocator keeps its heap per Nim thread and
+## crashes on a thread it did not start; the window then shows "connection
+## with backend lost" as soon as a repo is loaded. malloc works on any thread.
+## Only the WebUI entry gets it; the CLI keeps Nim's faster allocator.
+if projectName() == "app" and projectDir().endsWith("clients/webui"):
+  switch("define", "useMalloc")

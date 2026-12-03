@@ -6,6 +6,9 @@
 import std/[json, os, osproc, strutils]
 
 import webui
+
+when not defined(useMalloc):
+  {.error: "build with -d:useMalloc (config.nims sets it): webui calls back on its own threads".}
 import runePragmas
 import ../../otter_repo_evaluation
 
