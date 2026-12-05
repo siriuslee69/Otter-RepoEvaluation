@@ -649,3 +649,16 @@ is followed (ignoring blank/comment lines) by its same-indent, single-line
 assignment. It prints the candidate initializer as a review suggestion and
 never rewrites source. Branch-aware first-write analysis remains open. The
 README documents the checker boundary.
+
+## 2026-12-03 graph canvas
+
+The WebUI arranges visible calls left to right and labels inferred I/O using parsed
+call names. Selection shows direct callees, including hidden helpers. Card layout
+measures wrapped content before routing edges. A headless Chromium fixture covered
+helper filtering, I/O placement, comments, scrollable callee rows, and tall cards.
+
+Folder and protocol-module selection now drives a bounded graph overview.
+Cross-module links open the corresponding module. Source-backed snapshots
+preserve repeated call sites in the expanded list, with branch headings and
+callee documentation. Card and wire renders replace their completed fragments
+together within each layer.

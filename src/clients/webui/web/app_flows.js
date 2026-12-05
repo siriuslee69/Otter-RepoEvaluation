@@ -362,15 +362,15 @@ window.OtterFlows = (() => {
     } = opts;
 
     stopAnimLoop();
-    renderedWires = [];
-    svgEl.innerHTML = '';
-    ensureSvgDefs(svgEl);
+    const wires = [];
+    const staging = document.createElementNS(SVG_NS, 'svg');
+    ensureSvgDefs(staging);
 
     let fragment = document.createDocumentFragment();
     for (let i = 0; i < view.edges.length; i += 1) {
       if (!isCurrentToken()) return;
       const edge = view.edges[i];
-      if (scope && (!scope.has(edge.callerId) || !scope.has(edge.calleeId))) continue;
+      if (scope && (edge.owner ? !scope.has(edge.owner) : !scope.has(edge.callerId) || !scope.has(edge.calleeId))) continue;
       const from = view.positions.get(edge.callerId);
       const to = view.positions.get(edge.calleeId);
       if (!from || !to) continue;
@@ -453,7 +453,7 @@ window.OtterFlows = (() => {
       hit.setAttribute('d', lineD);
       const tipText = [
         `${caller ? caller.name : edge.callerId} → ${callee ? callee.name : edge.calleeId}`,
-        edge.synthetic ? 'initializer dependency' : (edge.count > 1 ? `${edge.count} calls` : 'direct call'),
+        edge.owner ? edge.kind : edge.synthetic ? 'initializer dependency' : (edge.count > 1 ? `${edge.count} calls` : 'direct call'),
         caller?.modulePath && callee?.modulePath && caller.modulePath !== callee.modulePath
           ? `${caller.modulePath} → ${callee.modulePath}`
           : ''
@@ -472,11 +472,12 @@ window.OtterFlows = (() => {
       });
       hit.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (onPickNode) onPickNode(edge.calleeId);
+        if (edge.modulePath) activateFolder(edge.modulePath);
+        else if (onPickNode) onPickNode(edge.owner || edge.calleeId);
       });
       g.appendChild(hit);
 
-      renderedWires.push({
+      wires.push({
         index: i,
         callerId: edge.callerId,
         calleeId: edge.calleeId,
@@ -490,13 +491,15 @@ window.OtterFlows = (() => {
 
       fragment.appendChild(g);
       if ((i + 1) % 90 === 0) {
-        svgEl.appendChild(fragment);
+        staging.appendChild(fragment);
         fragment = document.createDocumentFragment();
         await nextFrame();
       }
     }
     if (!isCurrentToken()) return;
-    svgEl.appendChild(fragment);
+    staging.appendChild(fragment);
+    svgEl.replaceChildren(...staging.childNodes);
+    renderedWires = wires;
     syncHighlights(selectedNodeId(), graphCanvasEl);
   }
 

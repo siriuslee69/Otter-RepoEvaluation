@@ -250,6 +250,7 @@ proc toGraphJson*(g: RepoGraph): string {.role: helper, tag: "graph".} =
       "lineStart": f.lineStart,
       "lineEnd": f.lineEnd,
       "calls": f.calls,
+      "bodyLines": f.bodyLines,
       "docCommentLines": f.docCommentLines,
       "leadingCommentLines": f.leadingCommentLines,
       "innerCommentLines": f.innerCommentLines,

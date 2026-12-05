@@ -40,19 +40,13 @@
   state.annotationPreviewLock = false;
   state.floatingPanels = state.floatingPanels || { selection: false, run: false, notes: false };
   state.nestedCallCache = new Map();
+  state.nodeDrillStacks = state.nodeDrillStacks || new Map();
+  state.slotMetaByNodeId = new Map();
+  state.activeDrillIds = new Set();
 
   function nextLayerId(prefix = 'layer') {
     state.layerSeq += 1;
     return `${prefix}-${state.layerSeq}`;
-  }
-
-  function prefixGroupKey(name) {
-    const text = String(name || '');
-    for (let i = 1; i < text.length; i += 1) {
-      const c = text[i];
-      if (c >= 'A' && c <= 'Z') return text.slice(0, i).toLowerCase();
-    }
-    return text.toLowerCase() || 'misc';
   }
 
   function descendantIdsFrom(nodeId) {
@@ -104,8 +98,8 @@
     const nested = nestedCallCount(node.id);
     const callWeight = direct * 10 + nested * 5;
     return {
-      width: NODE_WIDTH + Math.min(128, callWeight),
-      height: 68 + rows * 12 + Math.min(96, direct * 8 + nested * 5),
+      width: NODE_WIDTH + 90 + Math.min(128, callWeight),
+      height: 84 + rows * 12 + Math.min(96, direct * 8 + nested * 5),
       direct,
       nested
     };
@@ -115,67 +109,350 @@
     return nodeDisplaySize(node).height;
   }
 
-  async function computeLayout(nodes, token) {
-    const groups = new Map();
-    for (let i = 0; i < nodes.length; i += 1) {
-      if (token !== state.renderToken) return null;
-      const node = nodes[i];
-      const key = prefixGroupKey(node.name) || node.modulePath || node.sourcePath || 'misc';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(node);
-      if ((i + 1) % 350 === 0) await nextFrame();
-    }
+  const ioCalls = [
+    ['input', 'File', /^(readfile|readlines)$/],
+    ['output', 'File', /^(writefile|appendfile)$/],
+    ['input', 'Stream', /^(readline|readall|readbuffer|readdata)$/],
+    ['output', 'Stream', /^(write|writeline|writebuffer|writedata)$/],
+    ['input', 'Socket', /^(recv|recvfrom|recvline)$/],
+    ['output', 'Socket', /^(send|sendto)$/],
+    ['input', 'RAM', /^(copymem|movemem)$/],
+    ['output', 'RAM', /^(copymem|movemem|zeromem)$/],
+    ['input', 'Shared memory mapping', /^(mmap|mapviewoffile|shmat)$/],
+    ['input', 'Command line', /^(paramstr|commandlineparams)$/],
+    ['input', 'Environment', /^getenv$/],
+    ['output', 'Console', /^echo$/]
+  ];
 
-    const groupItems = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-    const positions = new Map();
-    const groupGapX = 110;
-    const groupGapY = 92;
-    const nodeGapX = 22;
-    const nodeGapY = 20;
-    const columns = Math.max(1, Math.ceil(Math.sqrt(groupItems.length || 1)));
-    let cursorX = 80;
-    let cursorY = 80;
-    let rowHeight = 0;
+  const sanitizerWordRe = /\b(saniti[sz]e|validate|clean|escape|scrub|decrypt|normali[sz]e)/i;
+  const sanitizerRoleRe = /\brole\s*:\s*saniti[sz]er\b/i;
 
-    for (let groupIndex = 0; groupIndex < groupItems.length; groupIndex += 1) {
-      if (token !== state.renderToken) return null;
-      const [groupKey, groupNodes] = groupItems[groupIndex];
-      const sorted = groupNodes.sort(compareNodes);
-      const sizes = sorted.map((node) => nodeDisplaySize(node));
-      const nodeCols = Math.max(1, Math.ceil(Math.sqrt(sorted.length)));
-      const nodeRows = Math.max(1, Math.ceil(sorted.length / nodeCols));
-      const maxNodeWidth = sizes.reduce((max, size) => Math.max(max, size.width), NODE_WIDTH);
-      const maxNodeHeight = sizes.reduce((max, size) => Math.max(max, size.height), 66);
-      const clusterWidth = nodeCols * maxNodeWidth + Math.max(0, nodeCols - 1) * nodeGapX;
-      const clusterHeight = nodeRows * maxNodeHeight + Math.max(0, nodeRows - 1) * nodeGapY;
+  function isSanitizerNode(fn) {
+    if (!fn) return false;
+    if (fn.role === 'sanitizer' || fn.declaredRole === 'sanitizer') return true;
+    if (sanitizerRoleRe.test(fn.signature || '') || sanitizerRoleRe.test(fn.roleReason || '')) return true;
+    if (Array.isArray(fn.pragmaTags) && fn.pragmaTags.some((t) => /saniti[sz]er/i.test(t))) return true;
+    return sanitizerWordRe.test(fn.name || '');
+  }
 
-      if (groupIndex > 0 && groupIndex % columns === 0) {
-        cursorX = 80;
-        cursorY += rowHeight + groupGapY;
-        rowHeight = 0;
+  function findRelayedSanitizers(sourceFnIds, subtreeIds) {
+    const sanitizers = new Map();
+    const visited = new Set();
+    const queue = [...sourceFnIds];
+    while (queue.length) {
+      const id = queue.shift();
+      if (visited.has(id)) continue;
+      visited.add(id);
+      const fn = state.functionById.get(id);
+      if (fn && isSanitizerNode(fn)) {
+        sanitizers.set(fn.id, fn);
       }
+      for (const calleeId of (state.outboundById.get(id) || [])) {
+        if (!visited.has(calleeId)) queue.push(calleeId);
+      }
+      for (const callerId of (state.inboundById.get(id) || [])) {
+        if (subtreeIds.has(callerId) && !visited.has(callerId)) queue.push(callerId);
+      }
+    }
+    return [...sanitizers.values()].sort(compareNodes);
+  }
 
-      for (let nodeIndex = 0; nodeIndex < sorted.length; nodeIndex += 1) {
-        if (token !== state.renderToken) return null;
-        const node = sorted[nodeIndex];
-        const size = sizes[nodeIndex];
-        const col = nodeIndex % nodeCols;
-        const row = Math.floor(nodeIndex / nodeCols);
-        positions.set(node.id, {
-          x: cursorX + col * (maxNodeWidth + nodeGapX),
-          y: cursorY + row * (maxNodeHeight + nodeGapY),
-          width: size.width,
-          height: size.height,
-          modulePath: groupKey
+  function addFlowTerminals(nodes, edges) {
+    const terminals = [];
+    for (const node of nodes) {
+      const subtreeIds = descendantIdsFrom(node.id);
+      const counts = { input: new Map(), output: new Map() };
+      const sourceFns = { input: new Set(), output: new Set() };
+      const totalSites = { input: 0, output: 0 };
+      const bump = (direction, label, fnId) => {
+        counts[direction].set(label, (counts[direction].get(label) || 0) + 1);
+        totalSites[direction] += 1;
+        sourceFns[direction].add(fnId);
+      };
+      for (const fnId of subtreeIds) {
+        const fn = state.functionById.get(fnId);
+        if (!fn) continue;
+        for (const call of fn.calls || []) {
+          const name = call.split('.').pop().replaceAll('_', '').toLowerCase();
+          for (const [direction, source, pattern] of ioCalls) {
+            if (pattern.test(name)) bump(direction, source + ' · ' + call, fnId);
+          }
+        }
+        if (fn.handlesUserInput && fnId !== node.id) {
+          bump('input', 'Caller arguments', fnId);
+        }
+      }
+      if (inputSockets(node).length) {
+        bump('input', 'Caller arguments', node.id);
+      }
+      if (node.returnType && node.returnType !== 'void') {
+        bump('output', 'Return to caller', node.id);
+      }
+      for (const direction of ['input', 'output']) {
+        const entries = [...counts[direction].entries()];
+        if (!entries.length) continue;
+        const sanitizers = findRelayedSanitizers(sourceFns[direction], subtreeIds);
+        const items = entries.map(([label, count]) => ({ label, count }));
+        const id = 'io:' + direction + ':' + node.id;
+        terminals.push({
+          id,
+          direction,
+          ownerId: node.id,
+          ownerName: node.name,
+          totalCount: totalSites[direction],
+          items,
+          sanitizers,
+          name: items.map((it) => it.count > 1 ? `${it.label} (${it.count})` : it.label).join('\n')
         });
-        if ((nodeIndex + 1) % 350 === 0) await nextFrame();
+        const input = direction === 'input';
+        edges.push({ callerId: input ? id : node.id, calleeId: input ? node.id : id,
+          kind: direction, owner: node.id, label: direction });
       }
+    }
+    nodes.push(...terminals);
+  }
 
-      cursorX += clusterWidth + groupGapX;
-      rowHeight = Math.max(rowHeight, clusterHeight);
-      await nextFrame();
+  function terminalTooltipMarkup(node) {
+    const title = `<strong>${escapeHtml(node.direction.toUpperCase())} · ${node.totalCount} in ${escapeHtml(node.ownerName || '')}</strong>`;
+    const itemLines = (node.items || [])
+      .map((it) => `<p>${escapeHtml(it.label)}${it.count > 1 ? ` ×${it.count}` : ''}</p>`)
+      .join('');
+    const sanitizers = node.sanitizers || [];
+    const sanitizerHeader = `<p><strong>Relays to sanitizers (${sanitizers.length}):</strong></p>`;
+    const sanitizerLines = sanitizers.length
+      ? sanitizers.map((s) => `<p>• ${escapeHtml(s.name)} (${escapeHtml(s.modulePath)}:${s.lineStart})</p>`).join('')
+      : '<p>None detected</p>';
+    return title + itemLines + sanitizerHeader + sanitizerLines;
+  }
+
+  function socketArrowSvg(arrow) {
+    const paths = {
+      'down': '<path d="M6 1.5v8.5M3 7.2 6 10.2 9 7.2"/>',
+      'up-right': '<path d="M2.5 9.5 9.5 2.5M4.5 2.5h5v5"/>',
+      'down-right': '<path d="M2.5 2.5 9.5 9.5M4.5 9.5h5v-5"/>'
+    };
+    return `<svg class="socket-arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">${paths[arrow] || paths.down}</svg>`;
+  }
+
+  function classifyNodeSockets(node, callerNode) {
+    const relayedInputs = inputSockets(node).map((s) => ({
+      name: s.name || 'param',
+      typeName: s.typeName || 'any',
+      sampleExpr: s.sampleExpr || '',
+      kind: 'relayed',
+      arrow: 'down',
+      color: 'var(--blue-line)',
+      desc: callerNode ? `Relayed from caller ${callerNode.name}` : 'Relayed from caller'
+    }));
+
+    const fetchedInputs = [];
+    const seenFetched = new Set();
+    const directCalleeByName = new Map();
+    for (const cid of directCalleeIds(node.id)) {
+      const c = state.functionById.get(cid);
+      if (c) directCalleeByName.set(c.name, c);
+    }
+    for (const raw of node.bodyLines || []) {
+      const line = raw.replace(/#.*$/, '');
+      const assignMatch = line.match(/^\s*(?:(?:let|var|const)\s+)?([A-Za-z_]\w*)\s*(?::[^=]+)?=\s*(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*\(/);
+      if (!assignMatch) continue;
+      const [, varName, callName] = assignMatch;
+      if (varName === 'result') continue;
+      const callee = directCalleeByName.get(callName);
+      const isIoIn = ioCalls.some(([dir, , pat]) => dir === 'input' && pat.test(callName.replaceAll('_', '').toLowerCase()));
+      if (!callee && !isIoIn) continue;
+      if (callee && (!callee.returnType || callee.returnType === 'void')) continue;
+      const key = `${varName}:${callName}`;
+      if (seenFetched.has(key)) continue;
+      seenFetched.add(key);
+      fetchedInputs.push({
+        name: varName,
+        typeName: callee?.returnType || callName + '()',
+        kind: 'fetched',
+        arrow: 'up-right',
+        color: 'var(--red)',
+        desc: `Obtained from called function ${callName}()`
+      });
+    }
+    for (const callee of directCalleeByName.values()) {
+      if (!callee.returnType || callee.returnType === 'void') continue;
+      if (fetchedInputs.some((f) => f.desc.includes(callee.name + '()'))) continue;
+      fetchedInputs.push({
+        name: callee.name + '()',
+        typeName: callee.returnType,
+        kind: 'fetched',
+        arrow: 'up-right',
+        color: 'var(--red)',
+        desc: `Return value from called function ${callee.name}()`
+      });
     }
 
+    const directOutputs = [];
+    const intermediateOutputs = [];
+    const baseOutputs = outputSockets(node);
+    const callerLines = callerNode?.bodyLines || [];
+    let contributesDirect = !callerNode;
+    let getsReprocessed = false;
+    if (callerNode && callerLines.length) {
+      const callRe = new RegExp(`\\b${node.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*(?:\\[[^\\]]*\\]\\s*)?\\(`);
+      for (const raw of callerLines) {
+        const line = raw.replace(/#.*$/, '');
+        if (!callRe.test(line)) continue;
+        if (/\b(?:result\s*(?:=|\.add\b)|return\b)/.test(line)) {
+          contributesDirect = true;
+        } else if (/^\s*(?:(?:let|var|const)\s+)?[A-Za-z_]\w*\s*(?::[^=]+)?=/.test(line) || /\([^)]*\b/.test(line.replace(callRe, ''))) {
+          getsReprocessed = true;
+        }
+      }
+      if (!contributesDirect && !getsReprocessed) getsReprocessed = true;
+    }
+
+    for (const s of baseOutputs) {
+      if (contributesDirect) {
+        directOutputs.push({
+          name: s.name || 'result',
+          typeName: s.typeName || 'void',
+          kind: 'direct-output',
+          arrow: 'down',
+          color: 'var(--green)',
+          desc: callerNode ? `Directly contributes to ${callerNode.name}'s final result` : 'Directly contributes to final result'
+        });
+      }
+      if (getsReprocessed) {
+        intermediateOutputs.push({
+          name: s.name || 'result',
+          typeName: s.typeName || 'void',
+          kind: 'intermediate-output',
+          arrow: 'down-right',
+          color: 'var(--orange)',
+          desc: callerNode ? `Intermediate value re-processed by ${callerNode.name}` : 'Intermediate value (re-processed)'
+        });
+      }
+    }
+
+    // Mutated var parameters passed onward or returned
+    for (const s of inputSockets(node)) {
+      if (s.direction !== 'var_input') continue;
+      intermediateOutputs.push({
+        name: s.name,
+        typeName: s.typeName || 'var',
+        kind: 'intermediate-output',
+        arrow: 'down-right',
+        color: 'var(--orange)',
+        desc: 'Mutated var parameter (re-processed)'
+      });
+    }
+
+    return { relayedInputs, fetchedInputs, directOutputs, intermediateOutputs };
+  }
+
+  function arrowSocketRowHtml(socket, isOutput = false) {
+    const tooltip = [
+      `${socket.name}: ${socket.typeName || 'void'}`,
+      socket.desc || '',
+      socket.sampleExpr ? `sample: ${socket.sampleExpr}` : ''
+    ].filter(Boolean).join('\n');
+    return `
+      <div class="socket-row${isOutput ? ' outputs' : ''} socket-kind-${socket.kind}" style="--socket-color: ${socket.color}" data-tooltip="${escapeHtml(tooltip)}">
+        <span class="socket-arrow-wrap" aria-hidden="true">${socketArrowSvg(socket.arrow)}</span>
+        <span class="socket-type">${escapeHtml(socket.name)}: ${escapeHtml(socket.typeName || 'void')}</span>
+      </div>
+    `;
+  }
+
+  function groupedSocketColumnHtml(groups, isOutput = false) {
+    const nonEmpty = groups.filter((g) => g.items.length > 0);
+    if (!nonEmpty.length) return '';
+    return nonEmpty.map((g) => `
+      <div class="socket-group socket-group-${g.name}">
+        ${g.items.map((s) => arrowSocketRowHtml(s, isOutput)).join('')}
+      </div>
+    `).join('');
+  }
+
+  function extendedNodeEstimate(node, callerNode) {
+    const childIds = directCalleeIds(node.id);
+    const rows = orderedCallRows(node, childIds);
+    const classified = classifyNodeSockets(node, callerNode);
+    const inCount = classified.relayedInputs.length + classified.fetchedInputs.length +
+      (classified.relayedInputs.length && classified.fetchedInputs.length ? 1 : 0);
+    const outCount = classified.directOutputs.length + classified.intermediateOutputs.length +
+      (classified.directOutputs.length && classified.intermediateOutputs.length ? 1 : 0);
+    const socketRows = Math.max(inCount, outCount, 1);
+    const longestCall = rows.reduce((max, r) => {
+      const label = r.condition ? ('Condition · ' + r.condition) : (state.functionById.get(r.id)?.name || '');
+      return Math.max(max, label.length + (r.depth || 0) * 2);
+    }, 0);
+    const base = nodeDisplaySize(node);
+    const listHeight = rows.length ? Math.min(380, rows.length * 32 + 16) : 0;
+    const width = Math.max(base.width, Math.min(480, Math.max(320, longestCall * 7.5 + 64)));
+    const height = Math.max(base.height, 84 + socketRows * 20) + listHeight;
+    return { width, height, listHeight };
+  }
+
+  async function computeLayout(nodes, token, edges) {
+    const pending = new Map(nodes.map(node => [node.id, 0]));
+    const children = new Map(nodes.map(node => [node.id, []]));
+    for (const edge of edges) {
+      if (edge.owner) continue;
+      if (!children.has(edge.callerId) || !pending.has(edge.calleeId)) continue;
+      children.get(edge.callerId).push(edge.calleeId);
+      pending.set(edge.calleeId, pending.get(edge.calleeId) + 1);
+    }
+    const queue = nodes.filter(node => !pending.get(node.id)).map(node => node.id);
+    const remaining = new Set(pending.keys());
+    const ranks = new Map();
+    let index = 0;
+    while (remaining.size) {
+      // A recursive component can have no zero-indegree member.
+      if (index === queue.length) queue.push(remaining.values().next().value);
+      const id = queue[index++];
+      if (!remaining.delete(id)) continue;
+      for (const child of children.get(id)) {
+        if (!remaining.has(child)) continue;
+        ranks.set(child, Math.max(ranks.get(child) || 0, (ranks.get(id) || 0) + 1));
+        pending.set(child, pending.get(child) - 1);
+        if (!pending.get(child)) queue.push(child);
+      }
+      if (index % 350 === 0) {
+        await nextFrame();
+        if (token !== state.renderToken) return null;
+      }
+    }
+    const last = Array.from(ranks.values()).reduce((a, b) => Math.max(a, b), 0) + 2;
+    const columns = new Map();
+    for (const node of nodes) {
+      const rank = node.direction === 'input' ? 0 : node.direction === 'output' ? last : 1 + (ranks.get(node.id) || 0);
+      if (!columns.has(rank)) columns.set(rank, []);
+      columns.get(rank).push(node);
+    }
+    const positions = new Map();
+    let x = 80;
+    for (const rank of [...columns.keys()].sort((a, b) => a - b)) {
+      let y = 80;
+      let width = 0;
+      for (const node of columns.get(rank)) {
+        const isExtended = !node.direction && node.id === state.selectedNodeId && state.callListId === node.id;
+        const manual = state.manualSizes.get(node.id);
+        let size;
+        if (node.direction) {
+          size = { width: 250, height: 52 + node.name.split('\n').length * 24 };
+        } else if (manual && (!isExtended || manual.extended)) {
+          size = { width: manual.width, height: manual.height };
+        } else if (isExtended) {
+          const slot = state.slotMetaByNodeId.get(node.id);
+          const callerId = slot && slot.stack.length > 1 ? slot.stack[slot.stack.length - 2] : null;
+          const est = extendedNodeEstimate(node, callerId ? state.functionById.get(callerId) : null);
+          size = { width: Math.max(manual?.width || 0, est.width), height: est.height };
+        } else {
+          size = nodeDisplaySize(node);
+        }
+        positions.set(node.id, { x, y, width: size.width, height: size.height });
+        y += size.height + 28;
+        width = Math.max(width, size.width);
+      }
+      x += width + 100;
+    }
     return positions;
   }
 
@@ -587,6 +864,14 @@
   }
 
   function revealNode(nodeId) {
+    indexFolders();
+    const target = pathsById.get(nodeId);
+    if (target && folderPicker.value && target.path !== folderPicker.value && !target.path.startsWith(folderPicker.value + '/')) {
+      folderPicker.value = target.module;
+      state.tabPathIds = [];
+    }
+    if (state.tabPathIds.length && !descendantIdsFrom(state.tabPathIds.at(-1)).has(nodeId)) state.tabPathIds = [];
+    state.callListId = nodeId;
     const path = pathToNode(nodeId);
     if (path) path.slice(0, -1).forEach((id) => state.expandedNodes.add(id));
     state.selectedNodeId = nodeId;
@@ -664,28 +949,272 @@
     enterSelectedGroup(node.id);
   }
 
-  async function tabVisibleGraph(token) {
-    const visibleIds = new Set(uniqueSortedNodeIds((state.graph?.functions || []).map((node) => node.id)));
-    const edges = [];
-    const edgeKeys = new Set();
-    const graphEdges = state.graph?.edges || [];
-    for (let i = 0; i < graphEdges.length; i += 1) {
-      if (token !== state.renderToken) return null;
-      const edge = graphEdges[i];
-      if (!visibleIds.has(edge.callerId) || !visibleIds.has(edge.calleeId)) continue;
-      addVisibleEdge(edges, edgeKeys, edge.callerId, edge.calleeId);
-      if ((i + 1) % 450 === 0) await nextFrame();
+  const folderPicker = document.getElementById('graph-folder');
+  const overviewLimit = 30;
+  let indexedFolderGraph = null;
+  let pathsById = new Map();
+
+  function indexFolders() {
+    if (indexedFolderGraph === state.graph) return;
+    indexedFolderGraph = state.graph;
+    pathsById = new Map();
+    const paths = new Set();
+    for (const node of state.graph.functions) {
+      const parts = node.modulePath.split('/').filter(Boolean);
+      const protocols = parts.indexOf('protocols');
+      if (protocols >= 0 && /^level[-_]?\d+$/i.test(parts[protocols + 1])) parts.splice(protocols + 1, 1);
+      const path = parts.join('/');
+      // A protocol module may be one file or a directory of implementation files.
+      const module = protocols >= 0 ? parts.slice(0, protocols + 2).join('/') : path;
+      pathsById.set(node.id, { path, module });
+      for (let n = 1; n <= parts.length; n++) paths.add(parts.slice(0, n).join('/'));
     }
-    return viewFromVisibleIds(visibleIds, edges, token);
+    const previous = folderPicker.value;
+    folderPicker.replaceChildren(new Option('Whole repository', ''));
+    const sorted = [...paths].sort((a, b) => {
+      const aa = a.split('/'), bb = b.split('/');
+      for (let i = 0; i < Math.min(aa.length, bb.length); i++) {
+        const cmp = aa[i].localeCompare(bb[i]);
+        if (cmp) return cmp;
+      }
+      return aa.length - bb.length;
+    });
+    let group;
+    for (const path of sorted) {
+      const root = path.split('/')[0];
+      if (!group || group.label !== root) {
+        group = document.createElement('optgroup');
+        group.label = root;
+        folderPicker.appendChild(group);
+      }
+      group.appendChild(new Option(path, path));
+    }
+    folderPicker.value = paths.has(previous) ? previous : '';
+  }
+
+  function activateFolder(path) {
+    folderPicker.value = path;
+    state.tabPathIds = [];
+    state.focusedNodeId = null;
+    state.callListId = null;
+    state.selectedNodeId = null;
+    state.expandedNodes.clear();
+    state.nodeDrillStacks.clear();
+    renderSelectedMeta();
+    void renderGraph({ fit: true });
+  }
+
+  function drillIntoCall(currentNodeId, childId) {
+    if (!state.functionById.has(childId)) return;
+    const slot = state.slotMetaByNodeId.get(currentNodeId);
+    const rootId = slot ? slot.rootId : currentNodeId;
+    const prevStack = slot ? [...slot.stack] : [currentNodeId];
+    if (prevStack[prevStack.length - 1] !== childId) {
+      prevStack.push(childId);
+    }
+    const pos = state.currentView?.positions.get(currentNodeId);
+    if (pos) {
+      state.manualPositions.set(childId, { x: pos.x, y: pos.y });
+    }
+    state.nodeDrillStacks.set(rootId, prevStack);
+    state.selectedNodeId = childId;
+    state.callListId = directCalleeIds(childId).length ? childId : null;
+    renderSelectedMeta();
+    void renderGraph();
+  }
+
+  function drillBackSlot(rootId, targetIndex = -1) {
+    const stack = state.nodeDrillStacks.get(rootId);
+    if (!stack || stack.length <= 1) return false;
+    const currentId = stack[stack.length - 1];
+    const nextIndex = targetIndex >= 0 ? Math.min(targetIndex, stack.length - 2) : stack.length - 2;
+    const nextStack = stack.slice(0, nextIndex + 1);
+    const nextId = nextStack[nextStack.length - 1];
+    const pos = state.currentView?.positions.get(currentId);
+    if (pos) {
+      state.manualPositions.set(nextId, { x: pos.x, y: pos.y });
+    }
+    if (nextStack.length <= 1) {
+      state.nodeDrillStacks.delete(rootId);
+    } else {
+      state.nodeDrillStacks.set(rootId, nextStack);
+    }
+    state.selectedNodeId = nextId;
+    state.callListId = directCalleeIds(nextId).length ? nextId : null;
+    renderSelectedMeta();
+    void renderGraph();
+    return true;
+  }
+
+  function isBigOrchestrator(node) {
+    return node.role === 'meta_orchestrator' || node.role === 'orchestrator' || nodeKindFor(node.id) === 'init';
+  }
+
+  function folderGraph(token) {
+    indexFolders();
+    const folder = folderPicker.value;
+    const focus = state.tabPathIds.at(-1) || state.focusedNodeId;
+    const scope = focus ? descendantIdsFrom(focus) : null;
+    const inScope = state.graph.functions.filter(node => {
+      const { path } = pathsById.get(node.id);
+      return (!folder || path === folder || path.startsWith(folder + '/')) &&
+        (!scope || scope.has(node.id));
+    });
+    const scopeIds = new Set(inScope.map(node => node.id));
+    const hasCallerInScope = node => (state.inboundById.get(node.id) || []).some(id => scopeIds.has(id));
+    const rootCandidates = inScope.filter(node => !hasCallerInScope(node));
+
+    let roots = rootCandidates.filter(isBigOrchestrator);
+    if (!roots.length) {
+      roots = rootCandidates.filter(node => directCalleeIds(node.id).length > 0);
+    }
+    if (!roots.length) {
+      roots = rootCandidates.length ? rootCandidates : inScope.filter(isBigOrchestrator);
+    }
+    if (!roots.length) {
+      roots = inScope;
+    }
+
+    const roleRank = node => {
+      if (node.role === 'meta_orchestrator') return 3;
+      if (node.role === 'orchestrator') return 2;
+      if (nodeKindFor(node.id) === 'init') return 1;
+      return 0;
+    };
+    roots.sort((a, b) => roleRank(b) - roleRank(a) ||
+      (nestedCallCount(b.id) + directCalleeIds(b.id).length) - (nestedCallCount(a.id) + directCalleeIds(a.id).length) ||
+      compareNodes(a, b));
+
+    const selectedRoots = roots.slice(0, overviewLimit);
+    const ids = new Set();
+    const slotMetaByNodeId = new Map();
+    const activeDrillIds = new Set();
+
+    for (const rootNode of selectedRoots) {
+      const stack = state.nodeDrillStacks.get(rootNode.id);
+      const activeId = stack && stack.length && state.functionById.has(stack[stack.length - 1])
+        ? stack[stack.length - 1]
+        : rootNode.id;
+      ids.add(activeId);
+      const effectiveStack = stack && stack.length ? stack : [rootNode.id];
+      slotMetaByNodeId.set(activeId, { rootId: rootNode.id, stack: effectiveStack });
+      if (effectiveStack.length > 1) activeDrillIds.add(activeId);
+    }
+
+    state.slotMetaByNodeId = slotMetaByNodeId;
+    state.activeDrillIds = activeDrillIds;
+
+    const edges = [];
+    const links = new Map();
+    for (const callerId of ids) {
+      for (const calleeId of (state.outboundById.get(callerId) || [])) {
+        if (!ids.has(calleeId) || callerId === calleeId) continue;
+        const key = JSON.stringify([callerId, calleeId]);
+        if (links.has(key)) {
+          links.get(key).count++;
+          continue;
+        }
+        const edge = { callerId, calleeId, count: 1 };
+        links.set(key, edge);
+        edges.push(edge);
+      }
+    }
+    return viewFromVisibleIds(ids, edges, token, []);
+  }
+
+  function commentMarkup(node) {
+    const lines = [...(node.docCommentLines || []), ...(node.leadingCommentLines || []),
+      ...(node.innerCommentLines || [])];
+    return '<strong>' + escapeHtml(node.name) + '</strong>' + lines.filter(line => line.trim()).map(line => {
+      const match = line.match(/^(\s*[\w][\w .()/-]{0,60}?)(\s*(?:<-|←|:(?!\/\/)))(.*)$/u);
+      return '<p>' + (match ? '<strong>' + escapeHtml(match[1]) + '</strong>' +
+        escapeHtml(match[2] + match[3]) : escapeHtml(line)) + '</p>';
+    }).join('');
+  }
+
+  function orderedCallRows(node, children) {
+    const targets = new Map(children.map(id => [state.functionById.get(id).name, id]));
+    if (!node.bodyLines) {
+      // Older snapshots contain distinct call names in first-seen order.
+      const ids = new Set((node.calls || []).map(name => targets.get(name)).filter(Boolean));
+      for (const id of children) ids.add(id);
+      return [...ids].map(id => ({ id, depth: 0 }));
+    }
+    const rows = [];
+    const branches = [];
+    let commentDepth = 0;
+    let tripleString = false;
+    let pending = null;
+    for (const raw of node.bodyLines) {
+      // Preserve columns while excluding quoted examples and nested block comments.
+      let code = '';
+      for (let i = 0; i < raw.length;) {
+        const part = raw.slice(i);
+        let width = 1;
+        if (commentDepth) {
+          if (part.startsWith('#[')) { commentDepth++; width = 2; }
+          if (part.startsWith(']#')) { commentDepth--; width = 2; }
+        } else if (part.startsWith('"""')) {
+          tripleString = !tripleString;
+          width = 3;
+        } else if (!tripleString) {
+          if (part.startsWith('#[')) { commentDepth++; width = 2; }
+          else if (part[0] === '#') break;
+          else if (part[0] === '"' || part[0] === "'") {
+            const literal = part.match(/^(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/);
+            width = literal?.[0].length || 1;
+          } else {
+            code += raw[i++];
+            continue;
+          }
+        }
+        code += ' '.repeat(width);
+        i += width;
+      }
+      if (!code.trim()) continue;
+      const indent = code.search(/\S/);
+      const branch = code.match(/(?:^\s*|=\s*|\breturn\s+)(if|elif|else|when|case|of)\b/);
+      if (!pending) {
+        while (branches.length) {
+          const last = branches.at(-1);
+          if (last.indent < indent || (last.indent === indent && last.kind === 'case' &&
+              branch && ['of', 'else', 'elif'].includes(branch[1]))) break;
+          branches.pop();
+        }
+      }
+      if (branch && !pending) {
+        pending = { indent, kind: branch[1], text: '', shown: false };
+        branches.push(pending);
+      }
+      if (pending) {
+        const start = branch ? code.indexOf(branch[1], branch.index) : indent;
+        const colon = code.indexOf(':', start);
+        const segment = raw.slice(start, colon < 0 ? code.trimEnd().length : colon + 1);
+        pending.text += (pending.text ? ' ' : '') + segment;
+        if (colon >= 0 || pending.kind === 'case') pending = null;
+      }
+      for (const match of code.matchAll(/\b([A-Za-z_]\w*)\s*(?:\[[^\]\n]*\]\s*)?\(/g)) {
+        const id = targets.get(match[1]);
+        if (!id) continue;
+        branches.forEach((item, index) => {
+          if (item.shown) return;
+          rows.push({ condition: item.text, depth: index });
+          item.shown = true;
+        });
+        rows.push({ id, depth: branches.length });
+      }
+    }
+    return rows;
+  }
+
+  function graphTag(label, glyph, tone, number = '') {
+    return '<span class="graph-tag" style="color:' + tone + '" aria-label="' + escapeHtml(label) +
+      '" data-tooltip="' + escapeHtml(label) + '">' + window.OtterFlows.glyphSvg(glyph) + number + '</span>';
   }
 
   function visibleGraph(token) {
-    if (!state.graph) {
-      return Promise.resolve({ nodes: [], edges: [], positions: new Map(), bounds: { minX: 0, minY: 0, maxRight: 0, maxBottom: 0 } });
-    }
-    if (state.tabPathIds.length) return tabVisibleGraph(token);
-    if (state.focusedNodeId) return focusedVisibleGraph(token);
-    return rootVisibleGraph(token);
+    if (!state.graph) return Promise.resolve({ nodes: [], edges: [], positions: new Map(), bounds: {} });
+    return folderGraph(token);
   }
 
   async function renderEdges(view) {
@@ -694,8 +1223,8 @@
       await window.OtterFlows.renderFlowEdges({
         svgEl: els.graphEdges,
         view,
-        scope: state.activeScopeIds,
-        functionById: state.functionById,
+        scope: null,
+        functionById: new Map(view.nodes.map(node => [node.id, node])),
         nodeKindFor,
         selectedNodeId: () => state.selectedNodeId,
         graphCanvasEl: els.graphCanvas,
@@ -734,7 +1263,7 @@
     els.graphEdges.appendChild(fragment);
   }
 
-  function renderNode(node, pos) {
+  function renderNode(node, pos, view = state.currentView) {
     const card = document.createElement('div');
     const childIds = directCalleeIds(node.id);
     const heldOpen = state.openNodes.has(node.id);
@@ -742,32 +1271,66 @@
     const stats = nodeDisplaySize(node);
     const ghosted = !!(state.activeScopeIds && !state.activeScopeIds.has(node.id));
     const flowMeta = window.OtterFlows ? window.OtterFlows.nodeMeta(node.role, nodeKind) : { tone: 'var(--green)', glyph: 'code' };
-    const visibleEdges = state.currentView?.edges || [];
+    const visibleEdges = view?.edges || [];
     const hasIncoming = visibleEdges.some((e) => e.calleeId === node.id);
     const hasOutgoing = visibleEdges.some((e) => e.callerId === node.id);
-    const kindBadge = nodeKind === 'api'
-      ? '<span class="node-kind api" data-tooltip="API or endpoint entry point.">API</span>'
-      : (nodeKind === 'init'
-        ? '<span class="node-kind init" data-tooltip="Initializer visible because an API or endpoint needs its returned state/object.">INIT</span>'
-        : '');
-    card.className = `node${nodeKind ? ` node-${nodeKind}` : ''}${state.selectedNodeId === node.id ? ' selected' : ''}${heldOpen ? ' open' : ''}${ghosted ? ' node-ghosted' : ''}`;
+    const slot = state.slotMetaByNodeId.get(node.id);
+    const drillStack = slot?.stack || [node.id];
+    const isDrilled = drillStack.length > 1;
+    const callerNode = isDrilled ? state.functionById.get(drillStack[drillStack.length - 2]) : null;
+    const expanded = state.callListId === node.id && state.selectedNodeId === node.id;
+    const manualSize = state.manualSizes.get(node.id);
+    const hasManualHeight = !!(manualSize && (!expanded || manualSize.extended));
+    card.className = `node${nodeKind ? ` node-${nodeKind}` : ''}${state.selectedNodeId === node.id ? ' selected' : ''}${heldOpen ? ' open' : ''}${ghosted ? ' node-ghosted' : ''}${expanded ? ' is-extended' : ''}${hasManualHeight ? ' is-manual-height' : ''}${isDrilled ? ' is-drilled' : ''}`;
     card.dataset.nodeId = node.id;
     card.draggable = false;
+    card.tabIndex = 0;
+    card.setAttribute('aria-label', node.name);
+    const comments = commentMarkup(node);
+    const callComments = new Map();
+    const showNodeTip = event => {
+      const call = event.target.closest('[data-call-id]');
+      const label = event.target.closest('.node-btn, .graph-tag, .socket-row, .node-drill-back, .node-drill-crumb')?.dataset.tooltip;
+      const content = call ? callComments.get(call.dataset.callId) : comments;
+      showTooltipText(label || content, event.clientX, event.clientY, !label);
+    };
     card.style.left = `${pos.x}px`;
     card.style.top = `${pos.y}px`;
     card.style.setProperty('--node-width-current', `${pos.width}px`);
     card.style.setProperty('--node-height', `${pos.height}px`);
     card.style.setProperty('--cluster-color', moduleColor(node.modulePath || node.sourcePath || 'unknown'));
     card.style.setProperty('--role-tone', flowMeta.tone);
-    const inputs = inputSockets(node);
-    const outputs = outputSockets(node);
-    const expanded = state.expandedNodes.has(node.id);
+    const classified = classifyNodeSockets(node, callerNode);
+    const inputGroupsHtml = groupedSocketColumnHtml([
+      { name: 'relayed', items: classified.relayedInputs },
+      { name: 'fetched', items: classified.fetchedInputs }
+    ], false);
+    const outputGroupsHtml = groupedSocketColumnHtml([
+      { name: 'direct', items: classified.directOutputs },
+      { name: 'intermediate', items: classified.intermediateOutputs }
+    ], true);
     const inPortHtml = window.OtterFlows ? window.OtterFlows.portSvg('in', hasIncoming, flowMeta.tone) : '';
     const outPortHtml = window.OtterFlows ? window.OtterFlows.portSvg('out', hasOutgoing, flowMeta.tone) : '';
     const glyphHtml = window.OtterFlows
       ? `<span class="node-glyph" aria-hidden="true">${window.OtterFlows.glyphSvg(flowMeta.glyph)}</span>`
       : '';
+    const drillBarHtml = isDrilled
+      ? `<div class="node-drill-bar">
+          <button class="node-drill-back" type="button" title="Back to ${escapeHtml(callerNode?.name || 'caller')}" data-tooltip="Back to ${escapeHtml(callerNode?.name || 'caller')}" aria-label="Back to caller">&larr;</button>
+          <div class="node-drill-path">
+            ${drillStack.map((id, idx) => {
+              const fn = state.functionById.get(id);
+              const label = escapeHtml(fn?.name || id);
+              if (idx === drillStack.length - 1) {
+                return `<span class="node-drill-current">${label}</span>`;
+              }
+              return `<button class="node-drill-crumb" type="button" data-drill-index="${idx}" data-tooltip="Jump back to ${label}">${label}</button><span class="node-drill-sep" aria-hidden="true">&rsaquo;</span>`;
+            }).join('')}
+          </div>
+        </div>`
+      : '';
     card.innerHTML = `
+      ${drillBarHtml}
       ${inPortHtml}
       ${outPortHtml}
       <div class="node-inner">
@@ -787,35 +1350,98 @@
           </div>
         </div>
         <div class="node-body">
-          <div class="socket-column inputs">${inputs.map((socket) => socketHtml(socket)).join('')}</div>
-          <div class="node-center">
-            ${kindBadge}
-            <span class="role-badge" data-tooltip="${escapeHtml(`Role: ${node.role || 'unknown'}\nconfidence: ${node.roleConfidence || 'n/a'}`)}">${escapeHtml(node.role || 'unknown')}</span>
-            <div class="node-stat-stack">
-              <span class="node-stat-chip">${stats.direct} direct</span>
-              <span class="node-stat-chip">${stats.nested} nested</span>
-            </div>
-          </div>
-          <div class="socket-column outputs">${outputs.map((socket) => socketHtml(socket, true)).join('')}</div>
+          <div class="socket-column inputs">${inputGroupsHtml}</div>
+          <div class="socket-column outputs">${outputGroupsHtml}</div>
         </div>
       </div>
-      <div class="node-resize"></div>
+      <div class="graph-tags">
+        ${nodeKind ? graphTag(nodeKind, flowMeta.glyph, flowMeta.tone) : ''}
+        ${graphTag(node.role || 'unknown', window.OtterFlows.nodeMeta(node.role).glyph, window.OtterFlows.nodeMeta(node.role).tone)}
+        ${graphTag(stats.direct + ' direct calls', 'forward', 'var(--blue)', stats.direct)}
+        ${graphTag(stats.nested + ' nested calls', 'network', 'var(--plum)', stats.nested)}
+      </div>
+      <div class="node-resize" title="Drag to resize"></div>
     `;
+    if (isDrilled) {
+      const drillBar = card.querySelector('.node-drill-bar');
+      if (drillBar) {
+        drillBar.addEventListener('mousedown', (event) => event.stopPropagation());
+        drillBar.addEventListener('click', (event) => event.stopPropagation());
+      }
+      const backBtn = card.querySelector('.node-drill-back');
+      if (backBtn) {
+        backBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          drillBackSlot(slot.rootId);
+        });
+      }
+      card.querySelectorAll('.node-drill-crumb').forEach((crumb) => {
+        crumb.addEventListener('click', (event) => {
+          event.stopPropagation();
+          drillBackSlot(slot.rootId, Number(crumb.dataset.drillIndex));
+        });
+      });
+    }
+    if (expanded) {
+      const list = document.createElement('div');
+      list.className = 'node-call-list';
+      for (const entry of orderedCallRows(node, childIds)) {
+        if (entry.condition) {
+          const heading = document.createElement('div');
+          heading.className = 'call-condition';
+          heading.style.paddingInlineStart = (10 + entry.depth * 14) + 'px';
+          heading.textContent = 'Condition · ' + entry.condition;
+          list.appendChild(heading);
+          continue;
+        }
+        const id = entry.id;
+        const child = state.functionById.get(id);
+        if (!callComments.has(id)) callComments.set(id, commentMarkup(child));
+        const meta = window.OtterFlows.nodeMeta(child.role, nodeKindFor(id));
+        const row = document.createElement('button');
+        row.style.color = meta.tone;
+        row.dataset.callId = id;
+        row.style.paddingInlineStart = (10 + entry.depth * 14) + 'px';
+        row.setAttribute('aria-label', child.name + ', ' + child.role);
+        row.innerHTML = window.OtterFlows.glyphSvg(meta.glyph) + escapeHtml(child.name);
+        row.addEventListener('focus', () => {
+          const rect = row.getBoundingClientRect();
+          showTooltipText(callComments.get(id), rect.right, rect.top, true);
+        });
+        row.addEventListener('blur', hideTooltip);
+        row.addEventListener('click', event => {
+          event.stopPropagation();
+          drillIntoCall(node.id, id);
+        });
+        list.appendChild(row);
+      }
+      list.addEventListener('mousedown', event => event.stopPropagation());
+      list.addEventListener('wheel', event => event.stopPropagation());
+      if (childIds.length) card.querySelector('.node-inner').appendChild(list);
+    }
     card.addEventListener('mousedown', (event) => startNodeDrag(event, node, card));
     card.addEventListener('mouseenter', (event) => {
       if (window.OtterFlows) window.OtterFlows.setHoveredNode(node.id, state.selectedNodeId, els.graphCanvas);
-      showTooltipText(tooltipFromEvent(event, node), event.clientX, event.clientY);
+      showNodeTip(event);
     });
-    card.addEventListener('mousemove', (event) => showTooltipText(tooltipFromEvent(event, node), event.clientX, event.clientY));
+    card.addEventListener('mousemove', showNodeTip);
     card.addEventListener('mouseleave', () => {
       if (window.OtterFlows) window.OtterFlows.setHoveredNode('', state.selectedNodeId, els.graphCanvas);
       hideTooltip();
     });
+    let clickTimer;
     card.addEventListener('click', (event) => {
       if (state.suppressNodeClick) return;
-      if (event.target.closest('.node-btn')) return;
+      if (event.target.closest('.node-btn, .node-resize, .node-drill-bar')) return;
       state.selectedNodeId = node.id;
+      state.callListId = state.callListId === node.id ? null : node.id;
       renderSelectedMeta();
+      clearTimeout(clickTimer);
+      if (!event.ctrlKey && event.detail < 2) {
+        clickTimer = setTimeout(() => {
+          if (card.isConnected && state.selectedNodeId === node.id) void renderGraph();
+        }, event.detail ? 220 : 0);
+      }
       if (window.OtterFlows) {
         window.OtterFlows.syncHighlights(state.selectedNodeId, els.graphCanvas);
       } else {
@@ -824,7 +1450,10 @@
       }
       if (event.ctrlKey) focusLayerNode(node.id);
     });
-    card.addEventListener('dblclick', () => enterSelectedGroup(node.id));
+    card.addEventListener('dblclick', () => {
+      clearTimeout(clickTimer);
+      enterSelectedGroup(node.id);
+    });
     const refBtn = card.querySelector('.node-ref');
     if (refBtn) {
       refBtn.addEventListener('dragstart', (event) => {
@@ -858,8 +1487,7 @@
 
   async function renderGraph(options = {}) {
     const token = ++state.renderToken;
-    els.graphCanvas.innerHTML = '';
-    els.graphEdges.innerHTML = '';
+    ++state.edgeRenderToken;
     updateActiveScope();
     renderBreadcrumbs();
     renderLayerPanel();
@@ -867,24 +1495,58 @@
     if (token !== state.renderToken) return;
     const view = await visibleGraph(token);
     if (!view || token !== state.renderToken) return;
-    state.currentView = view;
-    if (token !== state.renderToken) return;
-    syncGraphSurface(view);
-    void renderEdges(view);
+
     const chunkSize = 36;
     let fragment = document.createDocumentFragment();
     for (let i = 0; i < view.nodes.length; i += 1) {
       if (token !== state.renderToken) return;
       const node = view.nodes[i];
       const pos = view.positions.get(node.id);
-      if (pos) fragment.appendChild(renderNode(node, pos));
+      if (pos && node.direction) {
+        const module = node.direction === 'module';
+        const terminal = document.createElement(module ? 'button' : 'div');
+        if (module) terminal.addEventListener('click', () => activateFolder(node.name));
+        terminal.className = module ? 'flow-terminal module-terminal' : 'flow-terminal';
+        terminal.dataset.nodeId = node.id;
+        Object.assign(terminal.style, { left: pos.x + 'px', top: pos.y + 'px',
+          width: pos.width + 'px', height: pos.height + 'px' });
+        const countBadge = !module && node.totalCount
+          ? `<span class="terminal-count-badge" title="${node.totalCount} in ${escapeHtml(node.ownerName || '')}">${node.totalCount}</span>`
+          : '';
+        terminal.innerHTML = `<div class="flow-terminal-head"><small>${escapeHtml(node.direction)}</small>${countBadge}</div><div class="flow-terminal-body">${escapeHtml(node.name)}</div>`;
+        if (!module) {
+          const tip = terminalTooltipMarkup(node);
+          terminal.addEventListener('mouseenter', (ev) => showTooltipText(tip, ev.clientX, ev.clientY, true));
+          terminal.addEventListener('mousemove', (ev) => showTooltipText(tip, ev.clientX, ev.clientY, true));
+          terminal.addEventListener('mouseleave', hideTooltip);
+        }
+        fragment.appendChild(terminal);
+      } else if (pos) fragment.appendChild(renderNode(node, pos, view));
       if ((i + 1) % chunkSize === 0) {
-        els.graphCanvas.appendChild(fragment);
-        fragment = document.createDocumentFragment();
         await nextFrame();
       }
     }
-    els.graphCanvas.appendChild(fragment);
+    if (token !== state.renderToken) return;
+    state.currentView = view;
+    hideTooltip();
+    els.graphCanvas.replaceChildren(fragment);
+    // Read natural heights together before shifting the remaining cards in each column.
+    const cards = new Map(Array.from(els.graphCanvas.children, card =>
+      [card.dataset.nodeId, { card, height: card.offsetHeight }]));
+    const extraByColumn = new Map();
+    for (const [id, pos] of view.positions) {
+      const { card, height } = cards.get(id);
+      if (!state.manualPositions.has(id)) {
+        const extra = extraByColumn.get(pos.x) || 0;
+        pos.y += extra;
+        extraByColumn.set(pos.x, extra + Math.max(0, height - pos.height));
+        card.style.top = pos.y + 'px';
+      }
+      pos.height = height;
+      extendViewBoundsForPos(view, pos);
+    }
+    syncGraphSurface(view);
+    void renderEdges(view);
     if (window.OtterFlows) window.OtterFlows.syncHighlights(state.selectedNodeId, els.graphCanvas);
     if (options.fit) fitView(false);
   }
@@ -896,6 +1558,8 @@
         layerUi.annotationEditor.classList.add('hidden');
         return;
       }
+      const activeSlot = state.selectedNodeId ? state.slotMetaByNodeId.get(state.selectedNodeId) : null;
+      if (activeSlot && activeSlot.stack.length > 1 && drillBackSlot(activeSlot.rootId)) return;
       if (exitGroup()) return;
       if (state.selectedNodeId) {
         state.selectedNodeId = '';
@@ -958,6 +1622,8 @@
   }
 
   function initLayerPanelUi() {
+    folderPicker.addEventListener('change', () => activateFolder(folderPicker.value));
+    document.getElementById('show-helpers').addEventListener('change', () => renderGraph({ fit: true }));
     applyLayerPanelState();
     syncFloatingPanels();
     if (layerUi.toggle) {

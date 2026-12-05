@@ -942,15 +942,19 @@
     showTooltipText(node?.tooltipText || '', x, y);
   }
 
-  function showTooltipText(text, x, y) {
+  function showTooltipText(text, x, y, formatted = false) {
     if (!text) {
       hideTooltip();
       return;
     }
-    els.tooltip.textContent = text;
+    if (formatted) {
+      if (els.tooltip.innerHTML !== text) els.tooltip.innerHTML = text;
+    } else {
+      els.tooltip.textContent = text;
+    }
     els.tooltip.classList.remove('hidden');
-    const left = Math.min(window.innerWidth - 440, x + 18);
-    const top = Math.min(window.innerHeight - 260, y + 18);
+    const left = Math.min(window.innerWidth - els.tooltip.offsetWidth - 12, x + 18);
+    const top = Math.min(window.innerHeight - els.tooltip.offsetHeight - 12, y + 18);
     els.tooltip.style.left = `${Math.max(16, left)}px`;
     els.tooltip.style.top = `${Math.max(16, top)}px`;
   }
@@ -1136,9 +1140,17 @@
     }
   }
 
-  async function viewFromVisibleIds(visibleIds, edges, token) {
+  async function viewFromVisibleIds(visibleIds, edges, token, moduleNodes = []) {
+    if (!document.getElementById('show-helpers').checked) {
+      for (const id of visibleIds) {
+        if (state.functionById.get(id)?.role === 'helper' && id !== state.callListId && id !== state.focusedNodeId && !state.activeDrillIds?.has(id)) visibleIds.delete(id);
+      }
+      edges = edges.filter(edge => visibleIds.has(edge.callerId) && (edge.modulePath || visibleIds.has(edge.calleeId)));
+    }
     const nodes = uniqueSortedNodeIds([...visibleIds]).map((id) => state.functionById.get(id));
-    const positions = await computeLayout(nodes, token);
+    addFlowTerminals(nodes, edges);
+    nodes.push(...moduleNodes);
+    const positions = await computeLayout(nodes, token, edges);
     if (!positions || token !== state.renderToken) return null;
     await centerAutoPositions(positions, token);
     if (token !== state.renderToken) return null;
@@ -1146,11 +1158,6 @@
     let maxRight = 0;
     let maxBottom = 0;
     for (const [nodeId, pos] of positions.entries()) {
-      const manualSize = state.manualSizes.get(nodeId);
-      if (manualSize) {
-        pos.width = manualSize.width;
-        pos.height = manualSize.height;
-      }
       const manual = state.manualPositions.get(nodeId);
       if (manual) {
         pos.x = manual.x;
@@ -1541,20 +1548,35 @@
     event.stopPropagation();
     const startX = event.clientX;
     const startY = event.clientY;
-    const startSize = { width: pos.width, height: pos.height };
+    const startSize = { width: pos.width, height: card.offsetHeight || pos.height };
+    let resized = false;
+    els.graphShell.classList.add('dragging-node');
     const onMove = (moveEvent) => {
-      pos.width = Math.max(110, startSize.width + (moveEvent.clientX - startX) / state.zoom);
-      pos.height = Math.max(58, startSize.height + (moveEvent.clientY - startY) / state.zoom);
-      state.manualSizes.set(node.id, { width: pos.width, height: pos.height });
-      card.style.setProperty('--node-width-current', `${pos.width}px`);
-      card.style.setProperty('--node-height', `${pos.height}px`);
+      const nextWidth = Math.max(220, startSize.width + (moveEvent.clientX - startX) / state.zoom);
+      const nextHeight = Math.max(96, startSize.height + (moveEvent.clientY - startY) / state.zoom);
+      resized = true;
+      pos.width = nextWidth;
+      pos.height = nextHeight;
+      card.classList.add('is-manual-height');
+      card.style.setProperty('--node-width-current', `${nextWidth}px`);
+      card.style.setProperty('--node-height', `${nextHeight}px`);
+      pos.height = card.offsetHeight;
+      const isExtended = state.callListId === node.id && state.selectedNodeId === node.id;
+      state.manualSizes.set(node.id, { width: pos.width, height: pos.height, extended: isExtended });
       extendViewBoundsForPos(view, pos);
       refreshGraphGeometrySoon(view);
       moveEvent.preventDefault();
     };
     const onUp = () => {
+      els.graphShell.classList.remove('dragging-node');
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      if (resized) {
+        state.suppressNodeClick = true;
+        window.setTimeout(() => {
+          state.suppressNodeClick = false;
+        }, 50);
+      }
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -1742,7 +1764,11 @@
     const children = directCalleeIds(nodeId);
     if (!children.length) return;
     const node = state.functionById.get(nodeId);
-    if (state.expandedNodes.has(nodeId)) {
+    const wasOpen = state.callListId === nodeId && state.selectedNodeId === nodeId;
+    state.selectedNodeId = nodeId;
+    state.callListId = wasOpen ? null : nodeId;
+    renderSelectedMeta();
+    if (wasOpen) {
       collapseNodeAndDescendants(nodeId);
       logStatus(`collapsed calls from ${node ? node.name : nodeId}`);
     } else {
@@ -1818,7 +1844,11 @@
     }
     state.nestedCallCache = new Map();
     await indexGraph(state.graph);
-    const firstRootId = rootNodeIds()[0];
+    if (!options.preserveView) {
+      state.callListId = null;
+      state.expandedNodes.clear();
+    }
+    const firstRootId = rootNodeIds().find(id => state.functionById.get(id)?.role !== 'helper');
     const first = firstRootId ? state.functionById.get(firstRootId) : (state.graph.functions || [])[0];
     state.selectedNodeId = first ? first.id : null;
     renderSummary();
@@ -1960,6 +1990,7 @@
     return {
       repoRoot: state.repoRoot,
       includeTests: state.includeTests,
+      folder: folderPicker.value,
       positions: currentViewPositions(),
       sizes: currentViewSizes(),
       expandedNodes: [...state.expandedNodes],
@@ -2028,6 +2059,8 @@
   }
 
   async function applyGraphView(view) {
+    indexFolders();
+    folderPicker.value = view.folder || '';
     state.manualPositions = new Map(Object.entries(view.positions || {}).map(([nodeId, pos]) => [
       nodeId,
       { x: Number(pos.x) || 0, y: Number(pos.y) || 0 }
@@ -2212,6 +2245,7 @@
   }
 
   function collapseAllNodes() {
+    state.callListId = null;
     state.expandedNodes = new Set();
     void renderGraph();
     closeMenus();

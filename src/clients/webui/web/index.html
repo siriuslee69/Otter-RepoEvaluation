@@ -92,6 +92,7 @@
                 <button id="clear-focus-btn" class="action muted">Clear Focus</button>
                 <button id="pin-selected-btn" class="action muted">Pin Open</button>
                 <button id="unpin-all-btn" class="action muted">Unpin All</button>
+                <label><input id="show-helpers" type="checkbox"> Show helpers</label>
                 <button id="clear-expand-btn" class="action muted">Collapse All</button>
               </div>
             </details>
@@ -184,7 +185,7 @@
                 </svg>
               </span>
               <span class="menu-text">Tests</span>
-              <input id="include-tests" type="checkbox">
+              <input id="include-tests" type="checkbox" checked>
               <span class="menu-badge badge-blue badge-circle" aria-hidden="true"></span>
             </label>
           </div>
@@ -332,6 +333,17 @@
     </header>
 
     <main class="canvas-panel" data-panel-id="graph" tabindex="0">
+      <label class="graph-folder-picker" for="graph-folder">
+        <span class="menu-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4.8 7h5l1.8 2h8.4v8H4.8V7Z"></path>
+          </svg>
+        </span>
+        <span class="graph-folder-label">Folder</span>
+        <select id="graph-folder" class="graph-folder-select" aria-label="Folder scope">
+          <option value="">Whole repository</option>
+        </select>
+      </label>
       <div id="graph-shell" class="graph-shell">
         <div id="graph-surface" class="graph-surface">
           <svg id="graph-edges" class="graph-edges"></svg>

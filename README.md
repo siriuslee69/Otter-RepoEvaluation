@@ -199,6 +199,17 @@ nimble buildWebui
 ./bin/otter-repo-graph-webui
 ```
 
+Use the folder picker on the left to open a source, evaluation, or tools
+subtree containing Nim routines. Under `src/protocols`, modules with the same
+path across dependency levels share one entry. The default overview shows up
+to 30 procedures and 30 call connections, prioritizing meta-orchestrators and
+orchestrators. Click a dashed module node to follow a cross-module call.
+
+Click a procedure to toggle its scrollable list of resolved calls. Repeated
+calls appear in source order, with condition headings for branches. Hover a
+call to read the callee’s comments, or hover a bottom-edge glyph to read its
+label.
+
 VS Code extension source lives in `src/clients/vscode_extension/`.
 Open that folder in VS Code and run the `Otter Repo Graph: Open` command.
 
