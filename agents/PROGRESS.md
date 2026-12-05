@@ -1,6 +1,6 @@
 # Progress
 
-Commit Message: KINDS: types that are one type with a kind; one type reader shared with config_touch
+Commit Message: KINDS: two roles taken side by side are halved; a view is reported only while no routine strips
 
 ## 2026-12-05 KINDS: types that are one type with a kind
 
@@ -24,6 +24,11 @@ Calibrated against the hand list from Bifrost AME/DAC (Bifrost agents/PROGRESS.m
             short to compare), AmeLivenessOutcome, DacLinkKey (an address plus a carrier)
   kept out  AmeClientHello/AmeServerHello (29: decoders differ -> own byte layout)
 ```
+
+Rules added the same day, after the Bifrost refactor showed them: types one routine takes side
+by side (`issueAmeIdentityCertificate(a: AmeAuthorityKey, i: AmeIdentityKey)`) are two roles,
+halved; a "view" pair (a type minus its secrets) is reported only while no routine turns one
+into the other, and the advice is to keep both (the public half cannot hold a secret).
 
 Thresholds: pairs 60, groups 55, decoders compared from 6 lines. 0.8 s on Bifrost (280 types).
 Tests: test_kinds (8). config_touch: compared before/after on Otter, Bifrost and Nebel; no

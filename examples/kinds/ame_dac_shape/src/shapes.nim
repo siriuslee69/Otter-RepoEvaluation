@@ -73,6 +73,12 @@ type
     subject*: string
     signingKeys*: seq[ByteSeq]
 
+  # ---- NOT a group: two roles, taken side by side by one routine ---------
+  AmeAuthorityKey* = object
+    name*: string
+    signingKeys*: seq[ByteSeq]
+    secretKeys*: seq[ByteSeq]
+
   # ---- NOT a group: two wire records with their own byte layout --------
   AmeClientHello* = object
     sessionId*: uint64
@@ -107,3 +113,5 @@ proc encodeDacRepairChunk*(c: DacRepairChunk): ByteSeq =
   result = @[]
 proc decodeDacRepairChunk*(A: ByteSeq): DacRepairChunk =
   result = DacRepairChunk()
+proc issueCertificate*(a: AmeAuthorityKey, i: AmeIdentityKey): ByteSeq =
+  result = @[]

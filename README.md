@@ -855,7 +855,9 @@ Step 1, a score from 0 to 100 for every pair of types:
 
 A signal that cannot be measured is left out, not counted as 0. Two types
 whose decoders (6+ lines) differ have their own byte layout: the score is
-halved. Groups are joined when their mean score is 60 or more.
+halved. Two types one routine takes in side by side (`issue(a: AuthorityKey,
+i: IdentityKey)`) are two ROLES: merged, they could be swapped and still
+compile, so their score is halved too. Groups are joined when their mean score is 60 or more.
 
 Step 2, how they differ decides the fix:
 
@@ -867,8 +869,9 @@ Step 2, how they differ decides the fix:
   generic   one field's type, the rest shared       X[T]
   kind      a shared core, each adds 0 to 2         one type + kind enum
   case      a shared core, each adds 3 or more      a `case kind` object
-  view      one is the other minus its secrets      one type + a routine
-                                                      that strips them
+  view      one is the other minus its secrets      keep both; one routine
+                                                      strips (reported only
+                                                      while none does)
   array     3+ fields of one type, named after      array[Enum, T]
               the kinds of another group
 ```

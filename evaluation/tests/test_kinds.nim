@@ -91,6 +91,10 @@ suite "kinds":
     check groupWith(r, "AmeClientHello").members.len == 0
     check groupWith(r, "AmeServerHello").members.len == 0
 
+  # {.testKind: tkUnit, covers: "addLinks".}
+  test "two types one routine takes side by side are two roles, not one type":
+    check "AmeAuthorityKey" notin groupWith(r, "AmeIdentityKey").members
+
   # {.testKind: tkEdgeCase, covers: "kindsOf".}
   test "a kept type is counted and never reported":
     check r.kept == 2

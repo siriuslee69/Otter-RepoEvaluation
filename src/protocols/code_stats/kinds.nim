@@ -91,6 +91,10 @@ type
     prefix: string
     verbs: HashSet[string]
     decoder: string
+    partners: HashSet[string]
+      ## types one routine takes in beside this one: two roles, not two kinds
+    strips: HashSet[string]
+      ## types a routine turns this one into (param this, returns that)
 
   PairScore {.role: preparedData, tag: "stats".} = object
     ## total and its parts, 0..100; use is -1 when unknown.
@@ -99,6 +103,7 @@ type
     name: int
     use: int
     ownLayout: bool
+    roles: bool
 
 const
   minScore*: int = 60
@@ -248,7 +253,8 @@ proc viewOf(d: TypeDecl, S: TypeScan, prefixes: HashSet[string],
   var
     w: seq[string] = camelWords(d.name)
   result = TypeView(decl: d, pairs: @[], names: @[], types: @[], words: @[],
-    prefix: "", verbs: initHashSet[string](), decoder: "")
+    prefix: "", verbs: initHashSet[string](), decoder: "",
+    partners: initHashSet[string](), strips: initHashSet[string]())
   if w.len >= 2 and w[0] in prefixes:
     result.prefix = w[0]
     w = w[1 .. ^1]
@@ -313,6 +319,44 @@ proc useShare(a, b: TypeView): float {.role: math, tag: "stats".} =
     return
   result = card(a.verbs * b.verbs).float / card(a.verbs + b.verbs).float
 
+proc typeWordsIn(s: string, byLow: Table[string, string]): seq[string] {.
+    role: parser, tag: "stats".} =
+  ## s: a signature text. The declared types it names, in order, once each.
+  var
+    w: string = ""
+  result = @[]
+  for c in s & " ":
+    if c.isAlphaNumeric() or c == '_':
+      w.add(c.toLowerAscii())
+      continue
+    if byLow.hasKey(w) and byLow[w] notin result:
+      result.add(byLow[w])
+    w = ""
+
+proc addLinks(V: var seq[TypeView], R: seq[FunctionShape]) {.
+    role: truthBuilder, tag: "stats".} =
+  ## V: the types. R: the routines. Fills each type's partners (taken in
+  ## beside it by one routine) and strips (what a routine turns it into).
+  var
+    byLow: Table[string, string] = initTable[string, string]()
+    at: Table[string, int] = initTable[string, int]()
+    ins: seq[string] = @[]
+    outs: seq[string] = @[]
+    i: int = 0
+  while i < V.len:
+    byLow[V[i].decl.name.toLowerAscii()] = V[i].decl.name
+    at[V[i].decl.name] = i
+    i = i + 1
+  for r in R:
+    ins = typeWordsIn(r.paramSig, byLow)
+    outs = typeWordsIn(r.returnType, byLow)
+    for a in ins:
+      for b in ins:
+        if a != b:
+          V[at[a]].partners.incl(b)
+      for b in outs:
+        V[at[a]].strips.incl(b)
+
 proc pairScore(a, b: TypeView): PairScore {.role: math, tag: "stats".} =
   ## a, b: two types. The weighted score of step 1, 0..100.
   var
@@ -338,6 +382,9 @@ proc pairScore(a, b: TypeView): PairScore {.role: math, tag: "stats".} =
   if ag >= 0.0 and ag < 0.6:
     result.total = result.total div 2
     result.ownLayout = true
+  if b.decl.name in a.partners:
+    result.total = result.total div 2
+    result.roles = true
 
 # ---- naming the merged type -----------------------------------------
 
@@ -460,8 +507,9 @@ proc remedyOf(shape, name: string, kinds, varying: seq[string]): string {.
     varying.join(", ")
   of "kind": result = "one type + a kind enum: " & name & " {kind: " &
     kinds.join("|") & ", ...}"
-  of "view": result = "one type " & name &
-    " + a routine that strips " & varying.join(", ")
+  of "view": result = "keep both: the public half cannot hold a secret; " &
+    "add one routine that turns the full one into it, stripping " &
+    varying.join(", ")
   of "array": result = "array[Enum, T] for " & varying.join(", ")
   else: result = "one `case kind` object " & name & ": " & kinds.join("|")
 
@@ -495,6 +543,8 @@ proc groupOf(V: seq[TypeView], shape: string, score: PairScore,
     ", use " & (if score.use < 0: "-" else: $score.use)
   if score.ownLayout:
     result.evidence.add("; own byte layout (decoders differ): halved")
+  if score.roles:
+    result.evidence.add("; taken side by side by one routine (two roles): halved")
 
 proc meanScore(V: seq[TypeView]): PairScore {.role: math, tag: "stats".} =
   ## V: a group. The mean of its pair scores (first 12 members).
@@ -514,6 +564,7 @@ proc meanScore(V: seq[TypeView]): PairScore {.role: math, tag: "stats".} =
       result.fields += p.fields
       result.name += p.name
       result.ownLayout = result.ownLayout or p.ownLayout
+      result.roles = result.roles or p.roles
       if p.use >= 0:
         result.use += p.use
         useN += 1
@@ -721,7 +772,8 @@ proc isSecretView(a, b: TypeView): bool {.role: parser, tag: "stats".} =
   ## a, b: two types. True when a holds every field of b plus only secrets.
   var
     extra: seq[string] = @[]
-  result = b.pairs.len >= 2 and a.pairs.len > b.pairs.len
+  result = b.pairs.len >= 2 and a.pairs.len > b.pairs.len and
+    b.decl.name notin a.strips
   for p in b.pairs:
     result = result and p in a.pairs
   if not result:
@@ -788,10 +840,12 @@ proc explainPair*(S: TypeScan, R: seq[FunctionShape], a, b: string): string
       A.add(viewOf(d, S, prefixes, O))
   if A.len != 2:
     return "not found: need both of " & a & ", " & b
+  addLinks(A, R)
   p = pairScore(A[0], A[1])
   result = a & " / " & b & ": " & $p.total & " (fields " & $p.fields &
     ", name " & $p.name & ", use " & (if p.use < 0: "-" else: $p.use) &
-    (if p.ownLayout: ", own byte layout: halved" else: "") & ")"
+    (if p.ownLayout: ", own byte layout: halved" else: "") &
+    (if p.roles: ", taken side by side by one routine (two roles): halved" else: "") & ")"
 
 proc byScore(a, b: KindGroup): int {.role: helper, tag: "stats".} =
   ## a, b: two findings. Higher score first, then more members, then name.
@@ -832,6 +886,7 @@ proc kindsOf*(S: TypeScan, R: seq[FunctionShape]): KindReport {.
       continue
     if d.fields.len >= 2:
       V.add(viewOf(d, S, prefixes, O))
+  addLinks(V, R)
   result.groups = genericGroups(V, used)
   result.groups.add(joinedGroups(V, used))
   markUsed(V, result.groups, used)
