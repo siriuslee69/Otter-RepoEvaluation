@@ -1,6 +1,34 @@
 # Progress
 
-Commit Message: webui: overhaul repo graph visualizer with Atlas-UIKit Flows design
+Commit Message: KINDS: types that are one type with a kind; one type reader shared with config_touch
+
+## 2026-12-05 KINDS: types that are one type with a kind
+
+New: `code_stats/type_decls.nim` reads every object and tuple type with its fields (pragmas over
+several lines, `}` or `.}`, multi-line tuples, `case` fields, aliases, enums). `config_touch`
+now reads its settings types through it: it had its own reader, which took a two-line pragma
+for a type name (three junk "types" in Nebel) and missed DaemonConfig, RelayConfig, RouterArgs …
+`code_stats/kinds.nim` scores every pair (fields 0.5, name 0.2, use 0.2, role 0.1; unknown signals
+left out), joins groups by mean cross score (no chaining), and names the fix by shape (same,
+renamed, generic, kind, case, view, array). Command `kinds [--why A B]`, heading KINDS in the gate
+and the diff review, `.kinds` in `stats --json`.
+
+Calibrated against the hand list from Bifrost AME/DAC (Bifrost agents/PROGRESS.md, 2026-12-05):
+
+```text
+  found     AlgoList (6 lists), AmeTierMasks + PresetLayoutIds (array), keypairs, identity
+            (AuthorityKey, IdentityKey, PinnedPeer as view), identity blocks, Package+Repair
+            chunk, ScenarioPreset, results {ok,X,err} (two groups), stream results (Feed),
+            DacLinkStep/AmeDacRelayStep, AmeDacClient/AmeTcpClient, addresses
+  missed    DacParityShard (63 with RepairChunk; its name shares no word, its decoder is too
+            short to compare), AmeLivenessOutcome, DacLinkKey (an address plus a carrier)
+  kept out  AmeClientHello/AmeServerHello (29: decoders differ -> own byte layout)
+```
+
+Thresholds: pairs 60, groups 55, decoders compared from 6 lines. 0.8 s on Bifrost (280 types).
+Tests: test_kinds (8). config_touch: compared before/after on Otter, Bifrost and Nebel; no
+settings type lost, the three junk names gone.
+
 
 ## 2026-12-01 Repo graph visualizer overhaul (Atlas-UIKit Flows design)
 

@@ -29,6 +29,7 @@ import ./shape
 import ./placeholders
 import ./embedded
 import ./families
+import ./kinds
 import ./layout
 import ./state_writes
 import ./yields
@@ -351,6 +352,7 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     result.placeholders = placeholdersOf(all, calledNames, normDir)
     result.unusedFuncs = unusedReportOf(parts.src, calledNames, normDir)
     result.families = familiesOf(result.shape.shapes, parts.src)
+    result.kinds = kindsForRepo(normDir, files, result.shape.shapes)
     scopes = calculateScopeStats(result.files)
 
   result.unusedCount = result.unused.len

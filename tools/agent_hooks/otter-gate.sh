@@ -114,6 +114,12 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
       + ([.families.items[]?
           | "  \(.level)  \(.members|join(", "))\n      varies in \(.varyingDims) direction(s)\(if (.axisNames|length) > 0 then " (" + (.axisNames|join(", ")) + ")" else "" end), \(.agreement*100|floor)% alike, \(.evidence)\n      -> \(.remedy)"] | top(4))
      else [] end)
+  + (if nz(.kinds.total) then
+      ["KINDS — \(.kinds.total) group(s) of types that are one type with a kind (\(.kinds.typesSeen) types read, \(.kinds.kept) kept on purpose).",
+       "  Rule: types that hold the same fields are one type (CONVENTIONS.md, \"One type with a kind\"). A deliberate split: # otter: kind keep <reason>."]
+      + ([.kinds.items[]?
+          | "  \(.score)  \(.shape)  \(.members|join(", "))\n      \(.paths[0]):\(.lines[0])  \(.evidence)\n      -> \(.remedy)"] | top(4))
+     else [] end)
   + (if nz([.embedded.items[]? | select((.path // "") | test("\\.(html|htm|css)$") | not)] | length) then
       ["EMBEDDED CODE — \(.embedded.total) string(s) hold another language (\(.embedded.totalLines) line(s)).",
        "  Rule: another language belongs in its own file. While it is inline, a comment on those lines is written the way THAT language writes one."]

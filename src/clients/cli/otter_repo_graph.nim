@@ -66,6 +66,8 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "  otter_repo_graph ui [repoRoot] [--json]"
   echo "  otter_repo_graph continuity [repoRoot] [--json]"
   echo "      a press that hides the big thing its own button sits in (js/html, owlkettle)"
+  echo "  otter_repo_graph kinds [repoRoot] [--json] [--why TypeA TypeB]"
+  echo "      types that are one type with a kind (CONVENTIONS.md, \"One type with a kind\")"
   echo "  otter_repo_graph doors [repoRoot] [--json]"
   echo "      five rules about what a stranger's bytes may do: OUTSIDE NUMBER, OPEN DOOR, RE-READ,"
   echo "      SECRET BRANCH, NO DEADLINE (Nebel docs/attack_classes.md); exit 1 when something is found"
@@ -282,6 +284,36 @@ proc runContinuity(args: seq[string]) {.role: actor,
     for line in continuityLines(r):
       echo line
   if r.error.len > 0 or r.teleports().len > 0:
+    quit(1)
+
+proc runKinds(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
+  ## args: the words after `kinds`. Types that are one type with a kind.
+  ## `--why A B` prints the score of two types and its parts. Exit 1 when
+  ## there is a group.
+  var
+    items: seq[string] = @[]
+    rootDir: string = "."
+    g: RepoGraph = RepoGraph()
+    shapes: seq[FunctionShape] = @[]
+    files: seq[string] = @[]
+    r: KindReport = KindReport()
+  items = positionalArgs(args)
+  if items.len > 0 and dirExists(items[0]):
+    rootDir = items[0]
+    items = items[1 .. ^1]
+  g = analyzeRepo(rootDir)
+  shapes = shapeReport(g.functions, rootDir).shapes
+  files = listAllSourceFiles(rootDir)
+  if flagPresent(args, "--why") and items.len >= 2:
+    echo explainPair(scanTypeDecls(rootDir, files), shapes, items[0], items[1])
+    return
+  r = kindsForRepo(rootDir, files, shapes)
+  if flagPresent(args, "--json"):
+    echo kindJson(r)
+  else:
+    for line in kindsLines(r):
+      echo line
+  if r.error.len > 0 or r.total > 0:
     quit(1)
 
 proc similarOptionsOf(args: seq[string]): SimilarOptions {.role: parser,
@@ -504,6 +536,8 @@ proc runCli*() {.role: orchestrator, tag: "graph|execution".} =
     runUi(rest)
   of "continuity":
     runContinuity(rest)
+  of "kinds":
+    runKinds(rest)
   of "similar":
     runSimilar(rest)
   of "doors":

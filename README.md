@@ -829,6 +829,62 @@ is a group of routines that are one routine with a knob on it.
 names which, because a comment written on those lines has to be
 written the way *that* language writes one.
 
+### Kinds: are these types one type? 🧩
+
+```sh
+./bin/otter-repo-graph kinds <dir>                    # every group, best first
+./bin/otter-repo-graph kinds <dir> --why TypeA TypeB  # the score of two types
+```
+
+**Def. K1 (kind group).** Types that hold the same fields and want to be
+one type: one generic, or one type with a `kind` enum.
+
+Step 1, a score from 0 to 100 for every pair of types:
+
+```text
+  signal  weight  counted as
+  ──────  ──────  ─────────────────────────────────────────────────────
+  fields   0.5    shared (name, type) pairs; or shared types alone, when
+                  3+ match and at least one name is shared
+  name     0.2    shared name words, the repo prefix (Ame, Dac) left out;
+                  a shared last word (Result, Step, Shard) counts more
+  use      0.2    the same verbs in the routines named after them
+                  (encodeX / encodeY); two decoders 80%+ alike
+  role     0.1    the same role pragma
+```
+
+A signal that cannot be measured is left out, not counted as 0. Two types
+whose decoders (6+ lines) differ have their own byte layout: the score is
+halved. Groups are joined when their mean score is 60 or more.
+
+Step 2, how they differ decides the fix:
+
+```text
+  shape     how the members differ                  write instead
+  ────────  ──────────────────────────────────────  ─────────────────────
+  same      nothing                                 one type
+  renamed   field names only                        one type
+  generic   one field's type, the rest shared       X[T]
+  kind      a shared core, each adds 0 to 2         one type + kind enum
+  case      a shared core, each adds 3 or more      a `case kind` object
+  view      one is the other minus its secrets      one type + a routine
+                                                      that strips them
+  array     3+ fields of one type, named after      array[Enum, T]
+              the kinds of another group
+```
+
+Example 1 (Bifrost, 2026-12-05):
+
+```text
+  77  generic  AmeKemAlgorithms, AmeCipherAlgorithms, … (6)
+      -> one generic AmeAlgorithms[T]; varies in algorithms: array[…, AmeKemAlgorithm], …
+  90  array    AmeTierMasks
+      -> array[Enum, T] for kem, cipher, mac, hash, signature, kdf
+```
+
+A type that is its own on purpose says so: `# otter: kind keep <reason>`,
+on its line or the line above. Fixture: `examples/kinds/ame_dac_shape`.
+
 ### Continuity: does a press take its own button along? 🪟
 
 ```sh

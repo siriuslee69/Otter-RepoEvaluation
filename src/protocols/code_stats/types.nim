@@ -19,6 +19,7 @@ import ./placeholders
 import ./secrets
 import ./embedded
 import ./families
+import ./kinds
 import ./layout
 import ./state_writes
 import ./yields
@@ -281,6 +282,8 @@ type
     families*: FamilyReport
       ## groups of sibling routines that are one routine with a knob
       ## on it. See `families.nim`.
+    kinds*: KindReport
+      ## groups of types that are one type with a kind. See `kinds.nim`.
     layout*: LayoutReport
       ## siblings that sit nowhere near each other, and files with a
       ## thin waist in them -- one file that is already two. See

@@ -1,0 +1,5 @@
+version = "0.1.0"
+author = "otter sample"
+description = "Types that want to be one type with a kind"
+license = "Unlicense"
+srcDir = "src"

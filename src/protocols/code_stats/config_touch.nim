@@ -43,7 +43,7 @@
 import std/[algorithm, sets, strutils, tables]
 
 import ../repo_graph/types as graphTypes
-import ../repo_graph/io_utils
+import ./type_decls
 import runePragmas
 
 const
@@ -150,95 +150,27 @@ proc scanConfigTypes*(rootDir: string, files: seq[string]):
     {.role: truthBuilder, tag: "stats".} =
   ## rootDir <- the repository   files <- every source file
   ##
-  ## Walks each file looking for a `type` block, then for a settings
-  ## object inside it, then for the names declared under that object:
+  ## The settings objects among every type `type_decls` reads, and the
+  ## names declared under them:
   ##
   ##   type
   ##     Settings* = object      <- a settings object, by its name
   ##       maxRetries*: int      <- one setting
   ##       useCache*: bool = true <- one setting, with a default
-  ##
-  ## Indentation decides where the object ends, the same way it does
-  ## for the compiler.
   var
-    lines: seq[string] = @[]
-    t: string = ""
-    rel: string = ""
-    current: string = ""
-    fieldName: string = ""
-    fieldType: string = ""
-    indentType: int = -1
-    indentField: int = -1
-    indent: int = 0
-    at: int = 0
-    inType: bool = false
     seen: HashSet[string] = initHashSet[string]()
+    S: TypeScan = scanTypeDecls(rootDir, files)
   result = (types: @[], fields: @[])
-  for path in files:
-    if not (path.endsWith(".nim") or path.endsWith(".nims")):
+  for d in S.decls:
+    if not isConfigType(d.name, d.declText) or d.name in seen:
       continue
-    rel = normalizeSlashes(path)
-    if rootDir.len > 0 and rel.startsWith(normalizeSlashes(rootDir)):
-      rel = rel[rootDir.len .. ^1]
-    if rel.startsWith("/"):
-      rel = rel[1 .. ^1]
-    lines = readLinesSafe(path)
-    inType = false
-    current = ""
-    indentType = -1
-    indentField = -1
-    at = 0
-    while at < lines.len:
-      t = lines[at].strip()
-      indent = lines[at].len - lines[at].strip(leading = true,
-        trailing = false).len
-      at = at + 1
-      if t.len == 0 or t.startsWith("#"):
-        continue
-      if t == "type" or t.startsWith("type "):
-        inType = true
-        indentType = indent
-        current = ""
-        continue
-      if inType and indent <= indentType and t != "type":
-        inType = false
-        current = ""
-      if not inType:
-        continue
-      # `Settings* = object` or `Settings* {.role: configurator.} = object`
-      if ("= object" in t or "= ref object" in t or "= tuple" in t) and
-          '=' in t:
-        current = t[0 ..< t.find('=')].strip()
-        if '*' in current:
-          current = current[0 ..< current.find('*')].strip()
-        if '{' in current:
-          current = current[0 ..< current.find('{')].strip()
-        current = current.strip()
-        indentField = indent
-        if isConfigType(current, t) and current notin seen:
-          seen.incl(current)
-          result.types.add(current)
-        continue
-      if current.len == 0 or current notin result.types:
-        continue
-      if indent <= indentField:
-        current = ""
-        continue
-      # A field line: `name*: type` or `name*: type = default`
-      if ':' notin t:
-        continue
-      fieldName = t[0 ..< t.find(':')].strip()
-      if '*' in fieldName:
-        fieldName = fieldName[0 ..< fieldName.find('*')].strip()
-      if fieldName.len == 0 or ' ' in fieldName or ',' in fieldName:
-        continue
-      if not (fieldName[0].isAlphaAscii() or fieldName[0] == '_'):
-        continue
-      fieldType = t[t.find(':') + 1 .. ^1].strip()
-      result.fields.add(ConfigField(name: fieldName, typeName: current,
-        fieldType: fieldType.split('=')[0].strip(), verdict: "fine",
-        path: rel, readers: @[], writers: @[], line: at,
-        readCount: 0, writeCount: 0, hasDefault: '=' in fieldType))
+    seen.incl(d.name)
+    result.types.add(d.name)
+    for f in d.fields:
+      result.fields.add(ConfigField(name: f.name, typeName: d.name,
+        fieldType: f.typeText, verdict: "fine", path: d.path, readers: @[],
+        writers: @[], line: f.line, readCount: 0, writeCount: 0,
+        hasDefault: f.hasDefault))
 
 proc receiversIn*(f: FunctionInfo, typeName: string): HashSet[string]
     {.role: truthBuilder, tag: "stats".} =

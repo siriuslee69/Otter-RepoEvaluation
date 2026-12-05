@@ -11,6 +11,7 @@ import std/[json]
 import ./types
 import ./embedded
 import ./families
+import ./kinds
 import ./layout
 import ./blast
 import ./state_writes
@@ -160,6 +161,23 @@ proc familyJson*(S: FamilyReport): JsonNode {.role: dataWriter,
     "items": items, "total": S.total,
     "routinesInFamilies": S.routinesInFamilies,
     "linesSaved": S.linesSaved, "error": S.error
+  }
+
+proc kindJson*(S: KindReport): JsonNode {.role: dataWriter, tag: "stats".} =
+  ## S: groups of types that are one type with a kind.
+  var
+    items: JsonNode = newJArray()
+  for g in S.groups:
+    items.add(%*{
+      "shape": g.shape, "members": g.members, "paths": g.paths,
+      "lines": g.lines, "score": g.score, "fieldScore": g.fieldScore,
+      "nameScore": g.nameScore, "useScore": g.useScore, "core": g.core,
+      "varying": g.varying, "kinds": g.kinds, "proposal": g.proposal,
+      "remedy": g.remedy, "evidence": g.evidence
+    })
+  result = %*{
+    "items": items, "total": S.total, "typesSeen": S.typesSeen,
+    "kept": S.kept, "error": S.error
   }
 
 proc layoutJson*(S: LayoutReport): JsonNode {.role: dataWriter,
@@ -462,6 +480,7 @@ proc statsJson*(S: ProjectStats): JsonNode {.role: dataWriter,
     "placeholders": placeholderJson(S.placeholders),
     "embedded": embeddedJson(S.embedded),
     "families": familyJson(S.families),
+    "kinds": kindJson(S.kinds),
     "layout": layoutJson(S.layout),
     "state": statsJsonState(S),
     "aborts": statsJsonAborts(S),

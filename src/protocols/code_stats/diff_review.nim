@@ -82,9 +82,9 @@ const
   maxFiles*: int = 8
     ## Files named in the closing list.
 
-  headings*: array[8, string] = [
+  headings*: array[9, string] = [
     "SECRETS", "PLACE" & "HOLDERS", "NESTING", "DEAD CODE",
-    "FAMILIES", "STATE", "ENDINGS", "EMBEDDED CODE"
+    "FAMILIES", "STATE", "ENDINGS", "EMBEDDED CODE", "KINDS"
   ]
     ## What each finding is called. The same words the gate script
     ## uses, so a person who has read one has read both. Kept in one
@@ -265,6 +265,11 @@ proc findingsOf(s: ProjectStats, root: string): seq[Finding]
       what: it.members.join(", ") & " are one routine with a knob on it",
       path: relTo(s.rootDir, it.paths[0]), line: it.lines[0],
       command: stats & " --json   (.families)"))
+  for it in s.kinds.groups:
+    result.add(Finding(kind: headings[8],
+      what: it.members.join(", ") & " are one type: " & it.remedy,
+      path: relTo(s.rootDir, it.paths[0]), line: it.lines[0],
+      command: "otter-repo-graph kinds " & root))
   for it in s.state.hazards:
     if it.witness.len == 0:
       continue
