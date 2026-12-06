@@ -1,6 +1,49 @@
 # Progress
 
-Commit Message: KINDS: two roles taken side by side are halved; a view is reported only while no routine strips
+Commit Message: plan: word kin, answer shapes, mirrors, KINDS across repos
+
+## 2026-12-06 KINDS grows: word kin, answer shapes, mirrors, many repos (plan)
+
+Asked: a table of programming synonyms mined from CodingMain, with closeness values; field likeness
+the biggest factor; KINDS for types AND routines across several repos, scanned in parallel, one set
+compared against another; the additions listed in the last report; and an opinion on types whose
+fields have the same byte widths (6 x uint8 vs 6 x int8).
+
+```text
+  part                                       where (all in Otter, code_stats/)
+  -----------------------------------------  -------------------------------------------------
+  word kin: synonyms, short forms, plurals,  word_kin.nim (table + kin(a, b) + opposite(a, b));
+    opposites, with closeness 0..1             the counts behind it: `otter words <repo>...`
+  name score uses word kin; a name pair      kinds.nim nameShare
+    that differs in ONE opposite word
+    (Client/Server) is strong evidence
+  field score: kin field names count as      kinds.nim fieldShare; weights fields 0.6,
+    the same name; same name + same byte       name 0.15, use 0.15, role 0.1
+    width counts nearly as the same type
+  fix text: {ok, err} core -> Answer[T]      kinds.nim remedyOf / proposedName
+    or the (ok, err) pair, never "Step"
+  inline (ok, X, err) tuples and objects     answer_shapes.nim -> section ANSWER SHAPES
+    -> Answer[T]                               in `kinds`, `.answerShapes` in stats --json
+  two files that mirror each other           mirrors.nim -> section MIRRORS: routines pair
+    (handshake_tcp / handshake_dac)            up once one word is swapped, bodies alike
+  wire records stay apart                    kinds.nim: both own an encoder AND a decoder
+                                               -> two byte layouts, halved
+  families: accessors are not a family       families.nim: members that share no name word
+                                               beyond the verb are left out
+  many repos: kinds A B C [--against D E]    kinds_across.nim: each repo read on its own
+    types + routines + mirrors, cross only     thread (Fylgia parallelMap); only pairs that
+                                               cross repos (or cross sides) are reported
+  kinds --near Type                          the ten closest types with their parts
+  kinds --layout                             same field count and byte widths, names
+                                               unrelated: shown only on request (see below)
+```
+
+Same byte widths, different meaning (6 x uint8 vs 6 x int8): a type is what its fields MEAN.
+Merging two unrelated types because their bytes line up adds a kind field that every reader
+has to branch on, and hides which one a value is. It pays only when the fields also mean the
+same (then it is the generic case, X[T]) or when both are wire records that one codec could
+write. So: same name + same width counts toward the field score; bytes alone are shown on
+request (`--layout`), never in the gate.
 
 ## 2026-12-05 KINDS: types that are one type with a kind
 
