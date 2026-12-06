@@ -120,6 +120,17 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
       + ([.kinds.items[]?
           | "  \(.score)  \(.shape)  \(.members|join(", "))\n      \(.paths[0]):\(.lines[0])  \(.evidence)\n      -> \(.remedy)"] | top(4))
      else [] end)
+  + (if nz(.mirrors.total) then
+      ["MIRRORS — \(.mirrors.total) pair(s) of files that are one walk written twice.",
+       "  Rule: one way to do one thing (WORKFLOW.md 4). The shared steps become one generic walk; each side keeps only what differs (a link)."]
+      + ([.mirrors.items[]?
+          | "  \(.score)  \(.pathA)  <->  \(.pathB)\(if .swap != "" then "   swap " + .swap else "" end)\n      \(.paired|length) paired, coverage \(.coverage)%, agreement \(.agreement)%\n      -> \(.remedy)"] | top(3))
+     else [] end)
+  + (if nz(.answerShapes.total) then
+      ["ANSWER SHAPES — \(.answerShapes.total) hand-made (ok, X, err) shape(s): \(.answerShapes.inline) inline, \(.answerShapes.declared) declared.",
+       "  Rule: did it work and what came back is Answer[T] from Fylgia-Utils (WORKFLOW.md 4); with nothing to hand back, tuple[ok: bool, err: string]."]
+      + ([.answerShapes.files[]? | "  \(.count)  \(.path)"] | top(5))
+     else [] end)
   + (if nz([.embedded.items[]? | select((.path // "") | test("\\.(html|htm|css)$") | not)] | length) then
       ["EMBEDDED CODE — \(.embedded.total) string(s) hold another language (\(.embedded.totalLines) line(s)).",
        "  Rule: another language belongs in its own file. While it is inline, a comment on those lines is written the way THAT language writes one."]
