@@ -1,0 +1,5 @@
+version = "0.1.0"
+author = "otter"
+description = "one of two repositories for the KINDS-across sample"
+license = "MIT"
+srcDir = "src"

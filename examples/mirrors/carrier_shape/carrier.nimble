@@ -1,0 +1,5 @@
+version = "0.1.0"
+author = "otter"
+description = "two carriers that walk the same steps: a MIRRORS sample"
+license = "MIT"
+srcDir = "src"

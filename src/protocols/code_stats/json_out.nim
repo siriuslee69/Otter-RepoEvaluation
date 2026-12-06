@@ -12,6 +12,8 @@ import ./types
 import ./embedded
 import ./families
 import ./kinds
+import ./mirrors
+import ./answer_shapes
 import ./layout
 import ./blast
 import ./state_writes
@@ -167,6 +169,7 @@ proc kindJson*(S: KindReport): JsonNode {.role: dataWriter, tag: "stats".} =
   ## S: groups of types that are one type with a kind.
   var
     items: JsonNode = newJArray()
+    layouts: JsonNode = newJArray()
   for g in S.groups:
     items.add(%*{
       "shape": g.shape, "members": g.members, "paths": g.paths,
@@ -175,10 +178,41 @@ proc kindJson*(S: KindReport): JsonNode {.role: dataWriter, tag: "stats".} =
       "varying": g.varying, "kinds": g.kinds, "proposal": g.proposal,
       "remedy": g.remedy, "evidence": g.evidence
     })
+  for g in S.layouts:
+    layouts.add(%*{"members": g.members, "paths": g.paths, "lines": g.lines,
+      "widths": g.varying, "remedy": g.remedy})
   result = %*{
     "items": items, "total": S.total, "typesSeen": S.typesSeen,
-    "kept": S.kept, "error": S.error
+    "kept": S.kept, "error": S.error, "layouts": layouts
   }
+
+proc mirrorJson*(S: MirrorReport): JsonNode {.role: dataWriter,
+    tag: "stats".} =
+  ## S: pairs of files that are one walk written twice.
+  var
+    items: JsonNode = newJArray()
+  for m in S.mirrors:
+    items.add(%*{
+      "pathA": m.pathA, "pathB": m.pathB, "swap": m.swap,
+      "paired": m.paired, "unpairedA": m.unpairedA,
+      "unpairedB": m.unpairedB, "coverage": m.coverage,
+      "agreement": m.agreement, "score": m.score, "remedy": m.remedy
+    })
+  result = %*{"items": items, "total": S.total, "error": S.error}
+
+proc answerJson*(S: AnswerReport): JsonNode {.role: dataWriter,
+    tag: "stats".} =
+  ## S: (ok, X, err) written out by hand.
+  var
+    items: JsonNode = newJArray()
+    files: JsonNode = newJArray()
+  for s in S.sites:
+    items.add(%*{"path": s.path, "line": s.line, "where": s.where,
+      "values": s.values, "remedy": s.remedy})
+  for (p, n) in S.byFile:
+    files.add(%*{"path": p, "count": n})
+  result = %*{"items": items, "files": files, "total": S.total,
+    "inline": S.inline, "declared": S.declared, "error": S.error}
 
 proc layoutJson*(S: LayoutReport): JsonNode {.role: dataWriter,
     tag: "stats".} =
@@ -481,6 +515,8 @@ proc statsJson*(S: ProjectStats): JsonNode {.role: dataWriter,
     "embedded": embeddedJson(S.embedded),
     "families": familyJson(S.families),
     "kinds": kindJson(S.kinds),
+    "mirrors": mirrorJson(S.mirrors),
+    "answerShapes": answerJson(S.answerShapes),
     "layout": layoutJson(S.layout),
     "state": statsJsonState(S),
     "aborts": statsJsonAborts(S),

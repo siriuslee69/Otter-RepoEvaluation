@@ -12,6 +12,11 @@ import ./code_stats/types
 import ./code_stats/embedded
 import ./code_stats/families
 import ./code_stats/kinds
+import ./code_stats/mirrors
+import ./code_stats/answer_shapes
+import ./code_stats/word_kin
+import ./code_stats/kinds_across
+import ./code_stats/name_words
 import ./code_stats/type_decls
 import ./code_stats/shape
 import ./code_stats/layout
@@ -40,6 +45,11 @@ export types
 export embedded
 export families
 export kinds
+export mirrors
+export answer_shapes
+export word_kin
+export kinds_across
+export name_words
 export type_decls
 export shape
 export layout

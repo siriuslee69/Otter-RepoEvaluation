@@ -1239,6 +1239,24 @@ proc isSourceFile*(rootDir, path: string): bool {.role: parser, tag: "stats".} =
       "/submodules/", "/nimcache/", "/build/"]:
     result = result and part notin p
 
+proc sourceOnly*(rootDir: string, files: seq[string]): seq[string] {.
+    role: parser, tag: "stats".} =
+  ## rootDir: the repository. files: every file in it. Its source files
+  ## (isSourceFile): no tests, examples, tools or submodules.
+  result = @[]
+  for f in files:
+    if isSourceFile(rootDir, f):
+      result.add(f)
+
+proc sourceShapes*(rootDir: string, A: seq[FunctionShape]):
+    seq[FunctionShape] {.role: parser, tag: "stats".} =
+  ## rootDir: the repository. A: its measured routines. Those in source
+  ## files (isSourceFile).
+  result = @[]
+  for s in A:
+    if not s.isTest and isSourceFile(rootDir, s.path):
+      result.add(s)
+
 proc sourceTypes*(rootDir: string, files: seq[string]): TypeScan {.
     role: orchestrator, tag: "stats".} =
   ## rootDir: the repository. files: every file in it. The types of its

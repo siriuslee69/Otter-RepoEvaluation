@@ -289,7 +289,7 @@ proc indentOf(s: string): int {.role: parser, tag: "stats".} =
   while result < s.len and s[result] == ' ':
     result = result + 1
 
-proc calledNamesIn(s: string): seq[string] {.role: parser,
+proc calledNamesIn*(s: string): seq[string] {.role: parser,
     tag: "stats".} =
   ## s: one line of a body. Every name that is followed by an opening
   ## bracket, which is what a call looks like without parsing one.

@@ -112,6 +112,10 @@ type
     loopDepth*: int
     branches*: int
     calls*: int
+    callNames*: seq[string]
+      ## The routines it calls, lower case, once each, sorted. Two bodies
+      ## that call the same routines do the same work, however their
+      ## lines are laid out (mirrors.nim).
     literals*: int
     assigns*: int
     returns*: int
@@ -383,6 +387,8 @@ proc shapeOf*(f: FunctionInfo, root: string): FunctionShape
   for row in f.calls:
     if not seen.containsOrIncl(row.toLowerAscii()):
       result.calls = result.calls + 1
+      result.callNames.add(row.toLowerAscii())
+  result.callNames.sort()
   result.isTest = "/tests/" in ("/" & rel) or rel.startsWith("tests/") or
     f.name.toLowerAscii().startsWith("test")
 

@@ -24,7 +24,7 @@ const
   cliEntry: string = "src/clients/cli/otter_repo_graph.nim"
 
 const
-  testPrograms: array[25, string] = [
+  testPrograms: array[26, string] = [
     "test_evaluation",
     "test_smoke",
     "test_repo_graph",
@@ -35,6 +35,7 @@ const
     "test_families",
     "test_kinds",
     "test_word_kin",
+    "test_mirrors_across",
     "test_layout",
     "test_blast",
     "test_ui_depth",

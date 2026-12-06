@@ -66,8 +66,13 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "  otter_repo_graph ui [repoRoot] [--json]"
   echo "  otter_repo_graph continuity [repoRoot] [--json]"
   echo "      a press that hides the big thing its own button sits in (js/html, owlkettle)"
-  echo "  otter_repo_graph kinds [repoRoot] [--json] [--why TypeA TypeB]"
-  echo "      types that are one type with a kind (CONVENTIONS.md, \"One type with a kind\")"
+  echo "  otter_repo_graph kinds [repoRoot] [--json] [--layout] [--why TypeA TypeB] [--near Type]"
+  echo "      types that are one type with a kind (CONVENTIONS.md, \"One type with a kind\"),"
+  echo "      files that are one walk written twice (MIRRORS), hand-made (ok, X, err) (ANSWER SHAPES)"
+  echo "  otter_repo_graph kinds repoA repoB [repoC...] [--against repoD...] [--json] [--layout]"
+  echo "      the same across repositories, read in parallel; only pairs that cross are compared"
+  echo "  otter_repo_graph words repo... [--top:N] [--unknown]"
+  echo "      the name words used most, and their kin group (word_kin.nim)"
   echo "  otter_repo_graph doors [repoRoot] [--json]"
   echo "      five rules about what a stranger's bytes may do: OUTSIDE NUMBER, OPEN DOOR, RE-READ,"
   echo "      SECRET BRANCH, NO DEADLINE (Nebel docs/attack_classes.md); exit 1 when something is found"
@@ -286,10 +291,57 @@ proc runContinuity(args: seq[string]) {.role: actor,
   if r.error.len > 0 or r.teleports().len > 0:
     quit(1)
 
+proc dirsBeforeAndAfter(args: seq[string], mark: string):
+    tuple[before, after: seq[string]] {.role: parser, tag: "graph|execution".} =
+  ## args: the words after a command. mark: "--against". The folders
+  ## named before the mark and after it, in order.
+  var
+    seenMark: bool = false
+  result = (before: @[], after: @[])
+  for a in args:
+    if a == mark:
+      seenMark = true
+      continue
+    if a.startsWith("--") or not dirExists(a):
+      continue
+    if seenMark:
+      result.after.add(a)
+    else:
+      result.before.add(a)
+
+proc answersJson(A: seq[(string, int)]): JsonNode {.role: dataWriter,
+    tag: "graph|stats".} =
+  ## A: (repository, hand-made answers). One object per repository.
+  result = newJArray()
+  for (n, c) in A:
+    result.add(%*{"repo": n, "answerShapes": c})
+
+proc runKindsAcross(args: seq[string], D: tuple[before, after: seq[string]])
+    {.role: actor, tag: "graph|stats|execution".} =
+  ## args: the words after `kinds`. D: the folders on each side. KINDS,
+  ## MIRRORS and TWINS ACROSS over several repositories, read in parallel.
+  ## Exit 1 when something crosses.
+  var
+    r: AcrossReport = kindsAcross(D.before, D.after,
+      flagPresent(args, "--layout"))
+  if flagPresent(args, "--json"):
+    echo $(%*{"repos": r.repos, "sides": r.sides,
+      "kinds": kindJson(r.kinds), "mirrors": mirrorJson(r.mirrors),
+      "twins": %r.twins, "answers": answersJson(r.answers),
+      "routinesSeen": r.routinesSeen, "error": r.error})
+  else:
+    for line in acrossLines(r):
+      echo line
+  if r.error.len > 0 or r.kinds.total + r.mirrors.total + r.twins.len > 0:
+    quit(1)
+
 proc runKinds(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
-  ## args: the words after `kinds`. Types that are one type with a kind.
-  ## `--why A B` prints the score of two types and its parts. Exit 1 when
-  ## there is a group.
+  ## args: the words after `kinds`. Types that are one type with a kind,
+  ## files that mirror each other, and hand-made (ok, X, err) shapes.
+  ## `--why A B`: the score of two types and its parts. `--near T`: the ten
+  ## types closest to T. `--layout`: also same-byte-width types. Two or
+  ## more folders, or `--against`: across repositories (kinds_across.nim).
+  ## Exit 1 when something is found.
   var
     items: seq[string] = @[]
     rootDir: string = "."
@@ -297,6 +349,13 @@ proc runKinds(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
     shapes: seq[FunctionShape] = @[]
     files: seq[string] = @[]
     r: KindReport = KindReport()
+    m: MirrorReport = MirrorReport()
+    a: AnswerReport = AnswerReport()
+    D: tuple[before, after: seq[string]] = dirsBeforeAndAfter(args,
+      "--against")
+  if D.before.len + D.after.len >= 2:
+    runKindsAcross(args, D)
+    return
   items = positionalArgs(args)
   if items.len > 0 and dirExists(items[0]):
     rootDir = items[0]
@@ -313,13 +372,32 @@ proc runKinds(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
       echo line
     return
   r = kindsForRepo(rootDir, files, shapes, flagPresent(args, "--layout"))
+  m = mirrorsOf(sourceShapes(rootDir, shapes))
+  a = answerShapesOf(rootDir, sourceOnly(rootDir, files),
+    sourceTypes(rootDir, files))
   if flagPresent(args, "--json"):
-    echo kindJson(r)
+    echo $(%*{"kinds": kindJson(r), "mirrors": mirrorJson(m),
+      "answerShapes": answerJson(a)})
   else:
-    for line in kindsLines(r):
+    for line in kindsLines(r) & mirrorLines(m) & answerLines(a):
       echo line
-  if r.error.len > 0 or r.total > 0:
+  if r.error.len > 0 or r.total + m.total + a.total > 0:
     quit(1)
+
+proc runWords(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
+  ## args: the words after `words`: repositories, `--top:N` (60),
+  ## `--unknown`. The name words used most, with their kin group.
+  var
+    roots: seq[string] = @[]
+    top: int = parseInt(flagText(args, "--top:", "60"))
+  for a in positionalArgs(args):
+    if dirExists(a):
+      roots.add(a)
+  if roots.len == 0:
+    roots = @["."]
+  for line in wordLines(wordCounts(roots), top, flagPresent(args,
+      "--unknown")):
+    echo line
 
 proc similarOptionsOf(args: seq[string]): SimilarOptions {.role: parser,
     tag: "graph|execution".} =
@@ -543,6 +621,8 @@ proc runCli*() {.role: orchestrator, tag: "graph|execution".} =
     runContinuity(rest)
   of "kinds":
     runKinds(rest)
+  of "words":
+    runWords(rest)
   of "similar":
     runSimilar(rest)
   of "doors":

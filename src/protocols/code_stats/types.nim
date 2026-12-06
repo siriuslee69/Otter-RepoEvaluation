@@ -20,6 +20,8 @@ import ./secrets
 import ./embedded
 import ./families
 import ./kinds
+import ./mirrors
+import ./answer_shapes
 import ./layout
 import ./state_writes
 import ./yields
@@ -284,6 +286,11 @@ type
       ## on it. See `families.nim`.
     kinds*: KindReport
       ## groups of types that are one type with a kind. See `kinds.nim`.
+    mirrors*: MirrorReport
+      ## pairs of files that are one walk written twice. See `mirrors.nim`.
+    answerShapes*: AnswerReport
+      ## (ok, X, err) written out by hand instead of Answer[T]. See
+      ## `answer_shapes.nim`.
     layout*: LayoutReport
       ## siblings that sit nowhere near each other, and files with a
       ## thin waist in them -- one file that is already two. See

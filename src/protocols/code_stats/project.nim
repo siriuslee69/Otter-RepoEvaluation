@@ -30,6 +30,8 @@ import ./placeholders
 import ./embedded
 import ./families
 import ./kinds
+import ./mirrors
+import ./answer_shapes
 import ./layout
 import ./state_writes
 import ./yields
@@ -353,6 +355,9 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     result.unusedFuncs = unusedReportOf(parts.src, calledNames, normDir)
     result.families = familiesOf(result.shape.shapes, parts.src)
     result.kinds = kindsForRepo(normDir, files, result.shape.shapes)
+    result.mirrors = mirrorsOf(sourceShapes(normDir, result.shape.shapes))
+    result.answerShapes = answerShapesOf(normDir, sourceOnly(normDir, files),
+      sourceTypes(normDir, files))
     scopes = calculateScopeStats(result.files)
 
   result.unusedCount = result.unused.len
