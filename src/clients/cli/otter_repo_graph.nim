@@ -305,9 +305,14 @@ proc runKinds(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
   shapes = shapeReport(g.functions, rootDir).shapes
   files = listAllSourceFiles(rootDir)
   if flagPresent(args, "--why") and items.len >= 2:
-    echo explainPair(scanTypeDecls(rootDir, files), shapes, items[0], items[1])
+    echo explainPair(sourceTypes(rootDir, files), shapes, items[0], items[1])
     return
-  r = kindsForRepo(rootDir, files, shapes)
+  if flagPresent(args, "--near") and items.len >= 1:
+    for line in nearLines(viewsOfRepo(sourceTypes(rootDir, files), shapes).V,
+        items[0]):
+      echo line
+    return
+  r = kindsForRepo(rootDir, files, shapes, flagPresent(args, "--layout"))
   if flagPresent(args, "--json"):
     echo kindJson(r)
   else:

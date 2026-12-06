@@ -7,7 +7,7 @@
 ## AME and DAC. This file keeps Otter able to see each of them, and keeps
 ## it quiet about the two hellos (wire records) and the two kept types.
 
-import std/[os, sets, tables, unittest]
+import std/[os, sets, strutils, tables, unittest]
 
 import ../../src/protocols/repo_graph
 import ../../src/protocols/code_stats/shape
@@ -20,15 +20,18 @@ proc sampleRoot(): string {.testKind: tkUnit, covers: "kindsForRepo".} =
   result = parentDir(parentDir(parentDir(currentSourcePath()))) /
     "examples" / "kinds" / "ame_dac_shape"
 
-proc sampleReport(): KindReport {.testKind: tkUnit, covers: "kindsForRepo".} =
-  ## The KINDS report of the shaped repository.
+proc sampleReport(withLayout: bool = false): KindReport {.testKind: tkUnit,
+    covers: "kindsForRepo".} =
+  ## withLayout: also list same-width types. The KINDS report of the
+  ## shaped repository.
   var
     root: string = sampleRoot()
     g: RepoGraph = analyzeRepo(root)
     files: seq[string] = @[]
   for f in walkDirRec(root):
     files.add(f)
-  result = kindsForRepo(root, files, shapeReport(g.functions, root).shapes)
+  result = kindsForRepo(root, files, shapeReport(g.functions, root).shapes,
+    withLayout)
 
 proc groupWith(r: KindReport, name: string): KindGroup {.testKind: tkUnit,
     covers: "kindsOf".} =
@@ -110,3 +113,52 @@ suite "kinds":
     check normType("dac_types.TcpAddress", s) == "Address"
     check normType("Mode", s) == "enum"
     check camelWords("DacParityShard") == @["Dac", "Parity", "Shard"]
+
+suite "kinds: word kin and byte widths":
+  var
+    r: KindReport = sampleReport()
+
+  # {.testKind: tkRegression, covers: "pairScore", pins: "Tls13ClientHello/Tls13ServerHello grouped (Bifrost, 2026-12-06)"}
+  test "two wire records with alike decoders but other fields stay apart":
+    check groupWith(r, "TlsClientHello").members.len == 0
+
+  # {.testKind: tkUnit, covers: "fieldShare".}
+  test "kin field names are one name: addr is address":
+    check groupWith(r, "PeerNote").shape == "same"
+    check "PeerLetter" in groupWith(r, "PeerNote").members
+
+  # {.testKind: tkUnit, covers: "joinedGroups".}
+  test "6 x int8 and 6 x uint8 with the same names are one generic":
+    check groupWith(r, "PixelSteps").shape == "retyped"
+    check "PixelOffsets" in groupWith(r, "PixelSteps").members
+    check "dx: int8/uint8" in groupWith(r, "PixelSteps").varying or
+      "dx: uint8/int8" in groupWith(r, "PixelSteps").varying
+
+  # {.testKind: tkUnit, covers: "layoutGroups".}
+  test "same widths with unrelated names are listed only on request":
+    var
+      L: KindReport = sampleReport(true)
+      hit: bool = false
+    check groupWith(r, "DiskCounters").members.len == 0
+    check r.layouts.len == 0
+    for g in L.layouts:
+      hit = hit or ("DiskCounters" in g.members and "WindowBox" in g.members)
+    check hit
+
+  # {.testKind: tkUnit, covers: "remedyOf".}
+  test "an {ok, X, err} group is told to use Answer[T]":
+    check "Answer[T]" in groupWith(r, "AmeOpenResult").remedy
+
+  # {.testKind: tkUnit, covers: "nearLines".}
+  test "the closest type to a chunk is the other chunk":
+    var
+      root: string = sampleRoot()
+      g: RepoGraph = analyzeRepo(root)
+      files: seq[string] = @[]
+      L: seq[string] = @[]
+    for f in walkDirRec(root):
+      files.add(f)
+    L = nearLines(viewsOfRepo(sourceTypes(root, files),
+      shapeReport(g.functions, root).shapes).V, "DacPackageChunk")
+    check L.len >= 2
+    check "DacRepairChunk" in L[1]
