@@ -100,6 +100,12 @@ const
   minLines*: int = 4
     ## Shorter than this, every routine looks like every other, and
     ## collapsing three four-line routines saves nothing.
+  minSteps*: int = 3
+    ## Fewer body lines than this (blank and comment lines left out) is a
+    ## setter or a pass-through: `S.budget = n`, or one call and one
+    ## assignment. Three of them side by side are three names for three
+    ## fields, not one routine with a knob (setRelayBudget,
+    ## setRestrictionAnswerMs, setRelayGroupClaimers in Bifrost).
   familiesShown*: int = 20
 
 type
@@ -374,6 +380,11 @@ proc levelOf(s: FunctionShape): string {.role: parser,
   ## siblings only if both match.
   result = s.module & "|" & s.declKind
 
+proc tooSmall(s: FunctionShape): bool {.role: parser, inline, tag: "stats".} =
+  ## s: one routine. True when it is too short to be a family member:
+  ## under `minLines` lines, or under `minSteps` body lines.
+  result = s.lines < minLines or s.skeleton.len < minSteps
+
 proc familyIn(A: seq[FunctionShape], level: string): seq[RoutineFamily]
     {.role: truthBuilder, tag: "stats".} =
   ## A: every routine on one level   level: what to call it.
@@ -394,14 +405,14 @@ proc familyIn(A: seq[FunctionShape], level: string): seq[RoutineFamily]
     j: int = 0
   result = @[]
   while i < A.len:
-    if A[i].id in taken or A[i].lines < minLines:
+    if A[i].id in taken or tooSmall(A[i]):
       i = i + 1
       continue
     group = @[A[i]]
     total = 0.0
     j = 0
     while j < A.len:
-      if j == i or A[j].id in taken or A[j].lines < minLines:
+      if j == i or A[j].id in taken or tooSmall(A[j]):
         j = j + 1
         continue
       agree = skeletonAgreement(A[i].skeleton, A[j].skeleton)

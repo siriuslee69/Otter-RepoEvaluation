@@ -1,0 +1,5 @@
+version = "0.1.0"
+author = "otter"
+description = "setters shaped after Bifrost's relay node: NOT a family"
+license = "MIT"
+srcDir = "src"

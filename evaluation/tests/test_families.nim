@@ -109,3 +109,10 @@ suite "families: many routines that are one routine":
     ]
     var g = routineWith("plain", plainLines)
     check dispatchPeers(g).len == 0
+
+suite "families: what is not a family":
+
+  # {.testKind: tkRegression, pins: "setters reported as one generic routine (Bifrost relay_node, 2026-12-06)".}
+  test "setters and pass-throughs side by side are not a family":
+    var r = familiesFor("setters_shape")
+    check r.total == 0
