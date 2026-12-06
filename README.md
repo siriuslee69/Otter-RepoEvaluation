@@ -832,32 +832,52 @@ written the way *that* language writes one.
 ### Kinds: are these types one type? 🧩
 
 ```sh
-./bin/otter-repo-graph kinds <dir>                    # every group, best first
+./bin/otter-repo-graph kinds <dir>                    # KINDS, MIRRORS, ANSWER SHAPES
 ./bin/otter-repo-graph kinds <dir> --why TypeA TypeB  # the score of two types
+./bin/otter-repo-graph kinds <dir> --near Type        # the ten closest types
+./bin/otter-repo-graph kinds <dir> --layout           # also: same byte widths
+./bin/otter-repo-graph kinds A B C                    # across repositories
+./bin/otter-repo-graph kinds A B --against C D        # only A,B against C,D
+./bin/otter-repo-graph words <dir>... [--unknown]     # the words names are made of
 ```
 
 **Def. K1 (kind group).** Types that hold the same fields and want to be
 one type: one generic, or one type with a `kind` enum.
 
-Step 1, a score from 0 to 100 for every pair of types:
+Step 1, a score from 0 to 100 for every pair of types. The fields decide;
+the rest only tips a close call:
 
 ```text
   signal  weight  counted as
   ──────  ──────  ─────────────────────────────────────────────────────
-  fields   0.5    shared (name, type) pairs; or shared types alone, when
-                  3+ match and at least one name is shared
-  name     0.2    shared name words, the repo prefix (Ame, Dac) left out;
-                  a shared last word (Result, Step, Shard) counts more
-  use      0.2    the same verbs in the routines named after them
+  fields   0.6    shared (name, type) pairs; or shared types alone, when
+                  3+ match and at least one name is shared. Names are read
+                  in canonical words (Def. K2): `addr` and `address` are one
+                  name. Same name, other type: 0.8 when both types have the
+                  same byte width (uint8 / int8), else 0.5
+  name     0.15   kin of the name words (Def. K2), repo prefix (Ame, Dac)
+                  left out; a kin last word (Result, Shard) counts more; two
+                  names that differ in ONE alternative word (Def. K3) are 0.9+
+  use      0.15   the same verbs in the routines named after them
                   (encodeX / encodeY); two decoders 80%+ alike
   role     0.1    the same role pragma
 ```
 
-A signal that cannot be measured is left out, not counted as 0. Two types
-whose decoders (6+ lines) differ have their own byte layout: the score is
-halved. Two types one routine takes in side by side (`issue(a: AuthorityKey,
-i: IdentityKey)`) are two ROLES: merged, they could be swapped and still
-compile, so their score is halved too. Groups are joined when their mean score is 60 or more.
+A signal that cannot be measured is left out, not counted as 0. The score
+is halved for:
+
+```text
+  two byte layouts    the decoders (6+ lines) differ, or both types are wire
+                      records (an encoder AND a decoder each) sharing under
+                      3 in 4 fields: Tls13ClientHello / Tls13ServerHello
+  two roles           one routine takes both side by side
+                      (`issue(a: AuthorityKey, i: IdentityKey)`): merged, they
+                      could be swapped and still compile
+```
+
+Groups are joined when their mean score is 60 or more. A kind or case
+group needs two shared fields; small types (under 4 fields) that share
+only their field TYPES need kin names too.
 
 Step 2, how they differ decides the fix:
 
@@ -867,6 +887,9 @@ Step 2, how they differ decides the fix:
   same      nothing                                 one type
   renamed   field names only                        one type
   generic   one field's type, the rest shared       X[T]
+  retyped   the same names and byte widths, only    X[T], and a routine
+              the number types differ (6 x uint8      that converts when
+              vs 6 x int8)                            both are needed
   kind      a shared core, each adds 0 to 2         one type + kind enum
   case      a shared core, each adds 3 or more      a `case kind` object
   view      one is the other minus its secrets      keep both; one routine
@@ -876,17 +899,124 @@ Step 2, how they differ decides the fix:
               the kinds of another group
 ```
 
-Example 1 (Bifrost, 2026-12-05):
+A group whose shared fields are `ok: bool` and `err: string` is told to use
+the workspace's own shapes: `Answer[T]` from Fylgia-Utils, or the
+`(ok, err)` pair when nothing else is handed back.
+
+Example 1 (Bifrost, 2026-12-06):
 
 ```text
-  77  generic  AmeKemAlgorithms, AmeCipherAlgorithms, … (6)
-      -> one generic AmeAlgorithms[T]; varies in algorithms: array[…, AmeKemAlgorithm], …
-  90  array    AmeTierMasks
-      -> array[Enum, T] for kem, cipher, mac, hash, signature, kdf
+  99  same  Tls13ClientOutput, Tls13ServerOutput
+      ...; names differ in one word: client|server
+      -> one type Tls13Output; the others go
+  81  generic  Tls13RecordResult, Tls13HandshakeResult, ProtocolStreamFrameResult, ...
+      -> one Answer[T] (Fylgia protocols/containers/answer); the value goes in `value`
 ```
 
 A type that is its own on purpose says so: `# otter: kind keep <reason>`,
-on its line or the line above. Fixture: `examples/kinds/ame_dac_shape`.
+on its line or the line above. Fixtures: `examples/kinds/ame_dac_shape`.
+
+**Same bytes, other meaning (`--layout`).** Two types with the same number
+of fields and the same byte widths in the same order, but unrelated names,
+are listed only on request, never in the gate. A type is what its fields
+MEAN: merging `DiskCounters {reads, writes, errors: uint32}` with
+`WindowBox {width, height, depth: int32}` would add a kind that every
+reader has to branch on and hide which one a value is. It pays only when
+the fields also mean the same (that is the `retyped` shape above) or when
+one codec could write both wire records.
+
+#### Word kin 🌿
+
+**Def. K2 (kin).** How near two name words are, 0 to 1, from the table in
+`src/protocols/code_stats/word_kin.nim`. One group per line: a head word,
+then each member with its closeness to the head:
+
+```text
+  answer      result 1, res .9, outcome .9, ret .7, reply .6
+  address     addr 1, endpoint .9, url .7, uri .7, host .7, target .7, ...
+
+  1.0  the same meaning, a short form or a plural     err = error
+  0.9  used for the same thing nearly always         outcome ~ result
+  0.8  used for the same thing often                 count ~ length
+  0.7  related; the same thing in some code bases    host ~ address
+  0.6  loosely related                               policy ~ config
+
+  kin(a, b) = 1 when equal (plural cut off), else the best product of the
+              two closenesses in a shared group:  kin(outcome, res) = 0.81
+```
+
+**Def. K3 (alternatives).** Words that name two KINDS of one thing:
+`client server`, `tcp udp dac tls`, `encrypt decrypt`, `need offer`. They
+are not kin, but two names that differ in exactly one such word are strong
+evidence of one type with a kind.
+
+Where the table comes from: every type, field and routine name in 217
+repositories of the workspace (161 602 names, 9 400 different words), split
+at capital letters. The groups used most (uses in source names, 2026-12-06):
+
+```text
+  uses  group        words seen
+  ────  ───────────  ──────────────────────────────────────────────
+  8312  identifier   key id name serial identifier ident uuid uid
+  5452  create       build init new gen create generate make spawn
+  5408  data         byte data raw payload body buffer content buf blob
+  5283  write        set store send write save put push commit flush
+  4294  read         get read load find fetch take pull receive lookup
+  3350  packet       block record frame chunk part packet segment shard
+  3270  check        verify require ensure check validate test guard
+  2917  state        state mode step status stage phase condition
+  2910  parse        parse decode unpack scan deserialize
+  2604  index        at index slot cursor offset position pos idx
+```
+
+To keep it current: `words ../*/ --unknown` lists the frequent words that
+are in no group yet; add a word to the group it belongs to, with its
+closeness.
+
+#### Mirrors: two files, one walk 🪞
+
+**Def. K4 (mirror).** Two files whose routines pair up by name, equal or
+equal but for one word, with bodies alike line by line or by the routines
+they call. The fix: one walk that takes a link (the few routines that
+differ); each side keeps only its link.
+
+```text
+  MIRRORS - 1 pair(s) of files that are one walk written twice
+    52  src/protocols/ame/level3/handshake_dac.nim  <->  ..._tcp.nim   swap dac|tcp
+        4 paired, coverage 76%, agreement 69%: ...
+        -> one walk over a link: the 4 shared steps become one generic routine
+```
+
+That is Bifrost before 2026-12-06. A pair counts from 60% agreement, or
+from 35% when the FILE names carry the same swapped word as the routines
+(two walks of one protocol written by hand agree less line by line).
+Fixture: `examples/mirrors/carrier_shape`.
+
+#### Answer shapes: `(ok, X, err)` by hand ✋
+
+`Answer[T]` (Fylgia-Utils) is the one shape for "did it work, and what came
+back". KINDS cannot see an inline `tuple[ok: bool, link: Link, err: string]`
+(it has no name), so ANSWER SHAPES reads them from the text, beside declared
+objects with `ok` and `err`:
+
+```text
+  beside ok and err   fix
+  ──────────────────  ─────────────────────────────────────────────
+  nothing             the (ok, err) pair (an inline one already is)
+  one field x: T      Answer[T]
+  two or more         Answer[O], O an object holding them
+```
+
+#### Across repositories 🌉
+
+`kinds A B C` reads each repository on its own thread (Fylgia's
+`parallelMap`) and compares only pairs from two different repositories;
+`kinds A B --against C D` only pairs with one side in A, B and the other in
+C, D. It prints KINDS, MIRRORS, TWINS ACROSS (one routine written in two
+repositories: the same body by lines AND by calls, names equal or kin) and
+the answer-shape count per repository. Four repositories (Bifrost, Nebel,
+Geist, Fylgia: 583 types, 4 562 routines) take 1.7 s; `words` over 217
+repositories takes 6 s. Fixtures: `examples/across/{lower,upper}_repo`.
 
 ### Continuity: does a press take its own button along? 🪟
 

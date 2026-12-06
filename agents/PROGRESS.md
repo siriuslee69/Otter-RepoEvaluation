@@ -1,8 +1,8 @@
 # Progress
 
-Commit Message: plan: word kin, answer shapes, mirrors, KINDS across repos
+Commit Message: KINDS: word kin, answer shapes, mirrors, across repositories (done)
 
-## 2026-12-06 KINDS grows: word kin, answer shapes, mirrors, many repos (plan)
+## 2026-12-06 KINDS grows: word kin, answer shapes, mirrors, many repos
 
 Asked: a table of programming synonyms mined from CodingMain, with closeness values; field likeness
 the biggest factor; KINDS for types AND routines across several repos, scanned in parallel, one set
@@ -44,6 +44,41 @@ has to branch on, and hides which one a value is. It pays only when the fields a
 same (then it is the generic case, X[T]) or when both are wire records that one codec could
 write. So: same name + same width counts toward the field score; bytes alone are shown on
 request (`--layout`), never in the gate.
+
+Done, same day. What it finds now:
+
+```text
+  repo / run                      before (12-05)       now
+  ------------------------------  -------------------  -----------------------------------------
+  Bifrost  kinds                  15 groups            18 groups; Tls13Client/ServerHello gone
+                                                         (wire records); new: Tls13Client/Server
+                                                         Output 99 (swap client|server), AcmeReply/
+                                                         ClientResponse/HttpsReply (kin words)
+  Nebel    kinds                  5 groups             8; NeedOutcome/OfferOutcome 88 (need|offer)
+  Nebel    mirrors                -                    need.nim <-> offer.nim, 67, 4 routines
+  Bifrost  before 18b2511         -                    handshake_dac <-> handshake_tcp, 52: the
+                                                         pair the handshake driver replaced
+  answer shapes                   -                    Bifrost 156, Nebel 338, Geist 214, Fylgia 21
+  kinds Bifrost Nebel Geist       -                    1.7 s (583 types, 4 562 routines), the same
+    Fylgia (across)                                      output with OTTER_THREADS=1; TWINS ACROSS:
+                                                         7, all real (LE byte readers/writers in
+                                                         Geist, Nebel and Bifrost; config candidates)
+  words over 217 repos            -                    6.2 s
+```
+
+Wrong findings found on the way and fixed, each with a fixture:
+- an `{ok, err}` core named a 15-field task "Answer": only types of 3 fields or fewer are named so.
+- kind/case groups held together by ONE shared field (OverlayAccess/OverlayGrant): two needed.
+- small types sharing only field types (MonitorPending/OverlaySubmission): need kin names.
+- families: setters and one-call pass-throughs (setRelayBudget, recordTransferredBytes):
+  under 3 body lines they are not members (examples/families/setters_shape).
+- twins across matched on line letters alone (countHeader/tomlHeader 86%): now the called
+  routines must overlap too (FunctionShape.callNames), and the names be related.
+- the old handshake walks agreed only 38/45% line by line (DAC had split its steps): when the
+  FILE names carry the same swapped word, a pair counts from 35%.
+
+Tests: test_word_kin (5), test_kinds (15, 6 new), test_families (7, 1 new),
+test_mirrors_across (5). Gate: MIRRORS and ANSWER SHAPES headings.
 
 ## 2026-12-05 KINDS: types that are one type with a kind
 
