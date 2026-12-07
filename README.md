@@ -1122,6 +1122,12 @@ no tie and is capped at 39. The metrics come out as `-` when not measured.
   the button that is inside the view it replaces          70    0     0     23
 ```
 
+`ui-check.sh` reports NO ANSWER through `tools/agent_hooks/press-check.sh`: owlkettle
+buttons with a style class of their own and neither a `:hover` rule for it nor a pointer
+cursor - when that class paints its own background (which covers the general hover) or the
+repo has no hover at all. It found the dead order buttons of Atlas-Settings and the image
+viewer's primary button; `# otter: press <why>` marks a place that is right.
+
 `ui-check.sh` also prints a press under 50 that is no teleport as `MAYBE JUMP`:
 the user keeps their button and still loses their place.
 
