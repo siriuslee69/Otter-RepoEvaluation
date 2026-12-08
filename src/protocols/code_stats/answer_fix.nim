@@ -728,6 +728,41 @@ proc typeEdit(text, m: string, at, close: int, sh: AnswerShape): FixEdit {.
     result.last = close + 4
     result.by = result.by & " {.\n" & spaces(indentAt(m, ls) + 4)
 
+proc procTypeOrLambda(m: string, at: int): bool {.role: parser,
+    tag: "fix".} =
+  ## m: masked text. at: a return type `tuple[` after `):`. True when the
+  ## parameters belong to `proc (` itself: a proc type (`Ask* = proc (..):
+  ## tuple[..]`) or a proc written in place (`result = proc (..): ..`).
+  var
+    i: int = m.rfind(')', last = at)
+    depth: int = 0
+  while i >= 0:
+    if m[i] == ')':
+      depth = depth + 1
+    elif m[i] == '(':
+      depth = depth - 1
+      if depth == 0:
+        break
+    i = i - 1
+  if i <= 0:
+    return false
+  result = m[max(0, i - 12) ..< i].strip(leading = false).endsWith("proc") or
+    m[max(0, i - 12) ..< i].strip(leading = false).endsWith("func")
+
+proc procBodyEdits(text, m: string, at, close: int, sh: AnswerShape):
+    seq[FixEdit] {.role: parser, tag: "fix".} =
+  ## A proc type has no body: nothing. A proc written in place has one: its
+  ## constructors and `result.X`, up to the end of the block it opens.
+  var
+    body: int = bodyStart(m, close + 1)
+    ls: int = lineStart(m, at)
+  result = @[]
+  while ls > 0 and "proc" notin m[ls ..< lineEnd(m, ls)]:
+    ls = lineStart(m, ls - 1)
+  if body > 0:
+    result = regionEdits(text, m, body, blockEnd(m, ls, indentAt(m, ls)), sh,
+      "result")
+
 proc siteEdits(text, m: string, at, close: int, sh: AnswerShape,
     S: var AnswerFileFix, E: var seq[FixEdit]): bool {.role: truthBuilder,
     tag: "fix".} =
@@ -742,6 +777,12 @@ proc siteEdits(text, m: string, at, close: int, sh: AnswerShape,
     S.rewrites.add(AnswerRewrite(line: lineOf(text, at),
       name: aliasName(m, at), kind: "alias", shape: sh))
     result = true
+  elif before.endsWith(":") and before[0 ..< ^1].strip(
+      leading = false).endsWith(")") and procTypeOrLambda(m, at):
+    result = true
+    E.add(procBodyEdits(text, m, at, close, sh))
+    S.rewrites.add(AnswerRewrite(line: lineOf(text, at), name: "proc",
+      kind: "proc type", shape: sh))
   elif before.endsWith(":") and before[0 ..< ^1].strip(
       leading = false).endsWith(")"):
     result = routineSite(text, m, at, close + 1, sh, S, E)
