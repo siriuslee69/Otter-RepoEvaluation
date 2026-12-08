@@ -395,14 +395,20 @@ proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
   result = (ok: true, edit: FixEdit(first: open, last: close + 1,
     by: constructorText(sh, got["ok"], got[sh.field], got["err"])))
 
-proc afterReturn(m: string, open: int): bool {.role: parser, tag: "fix".} =
-  ## m: masked text. open: a `(`. True when `return` or `result =` stands
-  ## or an assignment `=` stands right before it on its line.
+proc afterReturn(m: string, open: int, holder: string): bool {.role: parser,
+    tag: "fix".} =
+  ## m: masked text. open: a `(`. holder: `result` or a variable. True when
+  ## the bracket is handed to that holder: `return (` and `result = (` for
+  ## the routine; `x = (` and `x: T = (` for the variable x. A positional
+  ## `(a, b, c)` anywhere else belongs to someone else.
   var
     before: string = m[lineStart(m, open) ..< open].strip()
-  result = before.endsWith("return") or (before.endsWith("=") and not
-    (before.endsWith("==") or before.endsWith("<=") or before.endsWith(">=") or
-    before.endsWith("!=")))
+  if holder == "result":
+    return before.endsWith("return") or before.endsWith("result =") or
+      before == "result="
+  result = (before.endsWith("=") and (before[0 ..< ^1].strip() == holder or
+    before.startsWith(holder & ":") or before.startsWith("var " & holder) or
+    before.endsWith(" " & holder & " =")))
 
 proc readerEdits*(text, m: string, first, last: int, holder,
     field: string): seq[FixEdit] {.role: parser, tag: "fix".} =
@@ -491,7 +497,7 @@ proc regionEdits*(text, m: string, first, last: int, sh: AnswerShape,
     if typedInit(m, i) and not declares(m, i, holder):
       i = i + 1
       continue
-    got = constructorEdit(text, m, i, close, sh, afterReturn(m, i))
+    got = constructorEdit(text, m, i, close, sh, afterReturn(m, i, holder))
     if got.ok:
       got.edit.by = renamedReaders(got.edit.by, holder, sh.field)
       C.add(got.edit)

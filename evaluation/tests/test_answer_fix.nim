@@ -213,3 +213,20 @@ proc provider(): Provider =
     check got.ok
     check "Answer[seq[byte]] {.closure.}" in got.text
     check "result = refuse[seq[byte]](\"none\")" in got.text
+
+suite "answer_fix: regressions":
+  # {.testKind: tkRegression, covers: "regionEdits", pins: "a variable's region took the routine's positional return (Nebel attack_live_hop)".}
+  test "a positional return belongs to the routine, not to a variable":
+    var
+      got: string = fixed("""
+proc links(): Timed =
+  var
+    dir: tuple[ok: bool, entries: seq[int], err: string] = (false, @[], "")
+  if bad:
+    return (false, 5'i64, "x")
+  dir = (true, @[1], "")
+  result = (dir.ok, 7'i64, dir.err)
+""")
+    check "return (false, 5'i64, \"x\")" in got
+    check "dir = answer[seq[int]](@[1])" in got
+    check "dir: Answer[seq[int]] = default(Answer[seq[int]])" in got

@@ -429,7 +429,7 @@ proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
   var
     items: seq[string] = positionalArgs(args)
     O: FixRunOptions = FixRunOptions(root: ".", targets: @[], write: false,
-      rounds: 6, jobs: countProcessors(), nimFlags: "")
+      rounds: 12, jobs: countProcessors(), nimFlags: "")
     R: FixRunReport = FixRunReport()
   if items.len > 0 and items[0] == "decls":
     runFixDecls(args[1 .. ^1])
@@ -440,7 +440,7 @@ proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
   if items.len > 1:
     O.root = items[1]
   O.write = flagPresent(args, "--write")
-  O.rounds = flagInt(args, "--rounds:", 6)
+  O.rounds = flagInt(args, "--rounds:", 12)
   O.jobs = flagInt(args, "--jobs:", max(1, countProcessors()))
   O.nimFlags = flagText(args, "--nim:", "")
   for p in flagText(args, "--files:", "").split(','):

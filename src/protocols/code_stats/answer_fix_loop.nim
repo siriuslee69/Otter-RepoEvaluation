@@ -236,6 +236,27 @@ proc argumentFix(text: string, e: CheckError): tuple[text: string,
     callee = callee[callee.rfind(".") + 1 .. ^1]
     return wrapCallAt(text, e.line, callee)
 
+proc defaultAt(text: string, line: int, valueType: string): tuple[text: string,
+    ok: bool] {.role: orchestrator, tag: "fix".} =
+  ## text/line: where the compiler said "got 'tuple[..]' for
+  ## 'default(tuple[..])' but expected 'Answer[T]'". The one
+  ## `default(tuple[...])` on that line becomes `default(Answer[T])`.
+  var
+    m: string = maskCode(text)
+    ls: int = lineIndex(text, line)
+    at: int = -1
+    close: int = 0
+  result = (text: text, ok: false)
+  if ls >= 0:
+    at = m.find("default(tuple[", ls)
+  if at < 0 or at > m.find('\n', ls):
+    return
+  close = closeOf(m, at + 13)
+  if close < 0:
+    return
+  result = (text: applyEdits(text, @[FixEdit(first: at + 8, last: close + 1,
+    by: "Answer[" & valueType & "]")]).text, ok: true)
+
 proc mismatchFix(text: string, e: CheckError): tuple[text: string,
     ok: bool] {.role: orchestrator, tag: "fix".} =
   ## text: the file of e. e: a "type mismatch: got 'A' for 'expr' but
@@ -279,6 +300,8 @@ proc mismatchFix(text: string, e: CheckError): tuple[text: string,
   if not want.startsWith("Answer[") or not (got.startsWith("(") or
       got.startsWith("tuple[")):
     return
+  if expr.startsWith("default(tuple["):
+    return defaultAt(text, e.line, unqualified(want[7 ..< ^1]))
   if expr.startsWith("(") or expr.startsWith("if "):
     for part in between(got, "tuple[", "]", false).split(", "):
       if ':' in part and part.split(':')[0].strip() notin ["ok", "err"]:
@@ -493,6 +516,8 @@ proc fixAnswers*(O: FixRunOptions): FixRunReport {.role: orchestrator,
   for p in all:
     if p in changed or mentions(texts[p], named):
       toCheck.add(p)
+  if changed.len == 0:
+    toCheck = all
   for e in (if O.rounds > 0: runChecks(O, toCheck) else: @[]):
     before.inc(errorKey(O.root, e))
   for p in changed:
