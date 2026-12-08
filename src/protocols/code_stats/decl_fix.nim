@@ -141,6 +141,8 @@ proc fixDecls*(text: string): DeclFix {.role: orchestrator, tag: "fix".} =
     t: string = ""
     ind: int = 0
     got: string = ""
+    entryIndent: int = -1
+    depth: int = 0
   result = DeclFix(text: text)
   while i < L.len:
     t = M[i].strip()
@@ -153,6 +155,8 @@ proc fixDecls*(text: string): DeclFix {.role: orchestrator, tag: "fix".} =
     if t in ["var", "let"]:
       blockIndent = ind
       blockKw = t
+      entryIndent = -1
+      depth = 0
       if t == "let" and ind > 0:
         L[i] = L[i].replace("let", "var")
         M[i] = M[i].replace("let", "var")
@@ -160,6 +164,14 @@ proc fixDecls*(text: string): DeclFix {.role: orchestrator, tag: "fix".} =
         result.lets = result.lets + 1
       i = i + 1
       continue
+    if blockIndent >= 0 and entryIndent < 0:
+      entryIndent = ind
+    if blockIndent >= 0 and (depth > 0 or ind > entryIndent):
+      depth = depth + openCount(M[i])
+      i = i + 1
+      continue
+    if blockIndent >= 0:
+      depth = openCount(M[i])
     if blockIndent >= 0 and blockKw == "var":
       got = withValue(L[i], M[i])
       if got.len > 0:

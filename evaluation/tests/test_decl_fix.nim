@@ -41,3 +41,22 @@ proc f() =
     var
       src: string = "let g = 1\ntype\n  O = object\n    a: int\nvar s = \"var x: int\"\n"
     check fixDecls(src).text == src
+
+  # {.testKind: tkRegression, covers: "fixDecls", pins: "continuation lines read as declarations (Bifrost bench_protocols, soak_server)".}
+  test "the lines that continue a declaration are not declarations":
+    var
+      src: string = """
+proc f() =
+  var
+    auth: Auth =
+      if a: one(1)
+      else: two(2)
+    done: tuple[a: int, b: int] =
+      default(tuple[a: int, b: int])
+    c: int
+"""
+      got: DeclFix = fixDecls(src)
+    check "      if a: one(1)\n      else: two(2)\n" in got.text
+    check "      default(tuple[a: int, b: int])\n" in got.text
+    check "    c: int = 0\n" in got.text
+    check got.values == 1

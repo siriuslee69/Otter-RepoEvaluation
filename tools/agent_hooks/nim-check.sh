@@ -136,7 +136,7 @@ for f in "$@"; do
 
   # --- declaration blocks ---
   /^[[:space:]]*(var|let|const|type)[[:space:]]*$/ {
-    match($0, /^[[:space:]]*/); blockKw = $1; blockIndent = RLENGTH; inBlock = 1; next
+    match($0, /^[[:space:]]*/); blockKw = $1; blockIndent = RLENGTH; inBlock = 1; entryInd = -1; next
   }
   inBlock {
     if ($0 ~ /^[[:space:]]*$/) next
@@ -148,6 +148,11 @@ for f in "$@"; do
         if (open <= 0) judgeDecl()
         next
       }
+      # A line deeper than the entries of the block continues the entry above
+      #   auth: Auth =
+      #     if a: one()      <- not a declaration
+      if (entryInd < 0) entryInd = RLENGTH
+      if (RLENGTH > entryInd) next
       if (blockKw == "let") flag(NR, "`let` in a block — use `var` or `const` unless this is a many-branch init")
       if ((blockKw == "var") && $0 ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_,[:space:]]*[:=]/) {
         declText = $0; declLine = NR; open = openOf($0)
