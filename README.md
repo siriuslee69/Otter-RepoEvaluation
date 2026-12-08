@@ -1041,6 +1041,8 @@ git commit -am "before fix answers"          # the rewrite is undone with git ch
                                                        or fromTuple(call)
                   an Answer where a tuple is held   -> the holder too
                   answer(v) of the wrong type       -> answer[T](v)
+                  a callback whose proc type changed -> its return type too
+                then the same readers in README.md and docs/*.md
 ```
 
 Errors that were there before the run are checked first and not counted. What
@@ -1049,6 +1051,9 @@ is left is printed as `LEFT - file:line  message`: those places need a person.
 Example 3: Bifrost, 2026-12-08. 92 tuples in 59 files, 231 readers, 58 type
 mismatches, 15 imports; 0 left; the test suite passed unchanged. About 3
 minutes, nearly all of it `nim check`.
+Geist the same day: 192 tuples in 81 files, 7 left (one adapter to another
+repository's own tuple type, NullOpen, which must stay a tuple; the rest
+led to the callback and if-expression rules above).
 
 `fromTuple` (Fylgia, protocols/containers/answer) is the bridge to a routine
 that still answers a tuple, usually one in another repository that was not

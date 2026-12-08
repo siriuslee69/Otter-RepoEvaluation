@@ -364,7 +364,8 @@ proc constructorText*(sh: AnswerShape, okText, valueText,
 # ------------------------------------------------- edits in one region
 
 proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
-    positional: bool): tuple[ok: bool, edit: FixEdit] {.role: parser,
+    positional: bool, trusted: bool = false): tuple[ok: bool, edit: FixEdit] {.
+    role: parser,
     tag: "fix".} =
   ## text/m: file and mask. open/close: a `(` and its `)`. positional:
   ## also read `(A, V, E)`. ok when the bracket is a constructor of sh.
@@ -389,7 +390,7 @@ proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
     return
   for i, n in sh.order:
     got[n] = text[P[i][0] ..< P[i][1]]
-  if got["ok"].strip() notin ["true", "false"]:
+  if not trusted and got["ok"].strip() notin ["true", "false"]:
     return
   result = (ok: true, edit: FixEdit(first: open, last: close + 1,
     by: constructorText(sh, got["ok"], got[sh.field], got["err"])))
@@ -818,6 +819,11 @@ proc holderAt*(text: string, line: int): tuple[text: string, ok: bool] {.
   if ls < 0:
     return
   at = m.find("tuple[", ls)
+  if (at < 0 or at > lineEnd(m, ls)) and ls > 0 and m[lineStart(m, ls - 1) ..<
+      ls - 1].strip().endsWith("=") and "tuple[" in m[lineStart(m, ls - 1) ..<
+      ls - 1]:
+    ls = lineStart(m, ls - 1)
+    at = m.find("tuple[", ls)
   if at < 0 or at > lineEnd(m, ls):
     t = m[ls ..< lineEnd(m, ls)].strip()
     if '=' notin t:
@@ -1054,3 +1060,109 @@ proc retypeAt*(text: string, line: int, newType: string): tuple[
     return
   result = (text: applyEdits(text, @[FixEdit(first: at + 1, last: close,
     by: newType)]).text, ok: true)
+
+proc routineNamed*(text, name: string): tuple[text: string, ok: bool] {.
+    role: orchestrator, tag: "fix".} =
+  ## text: a file. name: a routine handed where a proc type that now
+  ## answers Answer[T] is wanted (a callback in a test). Its own return
+  ## tuple becomes Answer[T], body included.
+  var
+    m: string = maskCode(text)
+    at: int = 0
+    open: int = 0
+    close: int = 0
+    S: AnswerFileFix = AnswerFileFix()
+    E: seq[FixEdit] = @[]
+    got: tuple[ok: bool, shape: AnswerShape, why: string] = (false,
+      AnswerShape(), "")
+  result = (text: text, ok: false)
+  for w in ["proc ", "func "]:
+    at = m.find(w & name)
+    while at >= 0 and not (wordAt(m, at + w.len, name) and
+        lineStart(m, at) == at - indentAt(m, lineStart(m, at))):
+      at = m.find(w & name, at + 1)
+    if at >= 0:
+      break
+  if at < 0:
+    return
+  open = m.find('(', at)
+  close = if open >= 0: closeOf(m, open) else: -1
+  if close < 0:
+    return
+  at = m.find("tuple[", close)
+  if at < 0 or not m[close + 1 ..< at].strip().startsWith(":") or
+      m[close + 1 ..< at].strip() != ":":
+    return
+  close = closeOf(m, at + 5)
+  got = shapeOf(text, m, at + 6, close)
+  if close < 0 or not got.ok or not siteEdits(text, m, at, close, got.shape,
+      S, E):
+    return
+  result = (text: applyEdits(text, E).text, ok: true)
+
+proc constructorsOn*(text: string, line, col: int, valueType,
+    field: string): tuple[text: string, ok: bool] {.role: orchestrator,
+    tag: "fix".} =
+  ## Like constructorAt, for every constructor of the statement that
+  ## starts on `line` (from `col` on): `if a: (true, x, "") else: (..)`
+  ## has two.
+  var
+    m: string = maskCode(text)
+    ls: int = lineIndex(text, line)
+    stop: int = 0
+    i: int = 0
+    close: int = 0
+    sh: AnswerShape = AnswerShape(field: field, valueType: valueType,
+      order: @["ok", field, "err"])
+    got: tuple[ok: bool, edit: FixEdit] = (false, FixEdit())
+    E: seq[FixEdit] = @[]
+  result = (text: text, ok: false)
+  if ls < 0:
+    return
+  if sh.field.len == 0:
+    sh.field = "value"
+    sh.order = @["ok", "value", "err"]
+  stop = lineEnd(m, ls)
+  while stop < m.len and (m[ls ..< stop].count({'(', '[', '{'}) > m[ls ..<
+      stop].count({')', ']', '}'})):
+    stop = lineEnd(m, stop + 1)
+  i = ls + max(0, col - 1)
+  while i < stop:
+    if m[i] == '(':
+      close = closeOf(m, i)
+      if close > 0:
+        got = constructorEdit(text, m, i, close, sh, true, true)
+        if got.ok:
+          E.add(got.edit)
+          i = close
+    i = i + 1
+  if E.len > 0:
+    result = (text: applyEdits(text, E).text, ok: true)
+
+proc lambdaAt*(text: string, line: int): tuple[text: string, ok: bool] {.
+    role: orchestrator, tag: "fix".} =
+  ## text: a file. line: where the compiler said "got 'proc (..): tuple[..]'
+  ## for 'proc (..)'": a proc written in place (a callback in a test). Its
+  ## return tuple, the first `tuple[` from that line on, becomes Answer[T].
+  var
+    m: string = maskCode(text)
+    ls: int = lineIndex(text, line)
+    at: int = 0
+    close: int = 0
+    S: AnswerFileFix = AnswerFileFix()
+    E: seq[FixEdit] = @[]
+    got: tuple[ok: bool, shape: AnswerShape, why: string] = (false,
+      AnswerShape(), "")
+  result = (text: text, ok: false)
+  if ls < 0:
+    return
+  at = m.find("tuple[", ls)
+  if at < 0 or lineOf(text, at) > line + 3:
+    return
+  close = closeOf(m, at + 5)
+  if close < 0:
+    return
+  got = shapeOf(text, m, at + 6, close)
+  if not got.ok or not siteEdits(text, m, at, close, got.shape, S, E):
+    return
+  result = (text: applyEdits(text, E).text, ok: true)

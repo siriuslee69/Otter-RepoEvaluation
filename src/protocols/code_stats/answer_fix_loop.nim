@@ -56,6 +56,7 @@ type
     edits*: int
     readers*: int
     mismatches*: int
+    docs*: int
     imports*: int
     rounds*: int
     left*: seq[string]
@@ -79,6 +80,17 @@ proc repoNimFiles(root: string): seq[string] {.role: dataFetcher,
   for p in listAllSourceFiles(root):
     if p.endsWith(".nim") and "/submodules/" notin normalizeSlashes(p):
       result.add(absolutePath(p))
+
+proc docFiles(root: string): seq[string] {.role: dataFetcher, tag: "fix".} =
+  ## root: a repository. README.md and every .md below docs/: their code
+  ## examples read the same fields, and no compiler checks them.
+  result = @[]
+  if fileExists(root / "README.md"):
+    result.add(root / "README.md")
+  if dirExists(root / "docs"):
+    for p in walkDirRec(root / "docs"):
+      if p.endsWith(".md"):
+        result.add(p)
 
 proc relTo(root, p: string): string {.role: helper, tag: "fix".} =
   ## root/p: a repository and a file in it. The file's path from the root.
@@ -231,10 +243,12 @@ proc mismatchFix(text: string, e: CheckError): tuple[text: string,
   ##
   ##   got        expr          expected     answer
   ##   ---------  ------------  -----------  -----------------------------
-  ##   a tuple    (..)          Answer[T]    constructorAt (the Answer form)
+  ##   a tuple    (..), if ..   Answer[T]    constructorsOn (the Answer form)
   ##   a tuple    call(..)      Answer[T]    wrapCallAt    (fromTuple)
   ##   Answer[T]  anything      tuple[..]    holderAt      (the holder too)
   ##   Answer[A]  answer(..)    Answer[B]    retypeAt      (answer[B](..))
+  ##   proc: tuple a name        proc: Answer routineNamed  (its return type)
+  ## A type the compiler prints as `Alias = Answer[T]` is read as Answer[T].
   var
     got: string = between(e.msg, "got '", "' for '", false)
     expr: string = between(e.msg, "' for '", "' but expected '", false)
@@ -248,6 +262,16 @@ proc mismatchFix(text: string, e: CheckError): tuple[text: string,
     return argumentFix(text, e)
   if got.len == 0:
     return
+  if " = " in got:
+    got = got[got.find(" = ") + 3 .. ^1]
+  if " = " in want:
+    want = want[want.find(" = ") + 3 .. ^1]
+  if got.startsWith("proc ") and "tuple[ok: bool" in got and
+      expr.allCharsInSet({'a' .. 'z', 'A' .. 'Z', '0' .. '9', '_'}):
+    return routineNamed(text, expr)
+  if got.startsWith("proc ") and "tuple[ok: bool" in got and
+      expr.startsWith("proc"):
+    return lambdaAt(text, e.line)
   if got.startsWith("Answer[") and want.startsWith("tuple["):
     return holderAt(text, e.line)
   if got.startsWith("Answer[") and want.startsWith("Answer["):
@@ -255,11 +279,11 @@ proc mismatchFix(text: string, e: CheckError): tuple[text: string,
   if not want.startsWith("Answer[") or not (got.startsWith("(") or
       got.startsWith("tuple[")):
     return
-  if expr.startsWith("("):
+  if expr.startsWith("(") or expr.startsWith("if "):
     for part in between(got, "tuple[", "]", false).split(", "):
       if ':' in part and part.split(':')[0].strip() notin ["ok", "err"]:
         field = part.split(':')[0].strip()
-    return constructorAt(text, e.line, e.col, unqualified(want[7 ..< ^1]),
+    return constructorsOn(text, e.line, e.col, unqualified(want[7 ..< ^1]),
       field)
   if got.startsWith("tuple[") and '(' in expr:
     callee = expr[0 ..< expr.find('(')]
@@ -457,17 +481,23 @@ proc fixAnswers*(O: FixRunOptions): FixRunReport {.role: orchestrator,
       texts[p] = r.text
       result.readers = result.readers + r.applied
       changed.incl(p)
+  for p in docFiles(O.root):
+    r = applyEdits(readFile(p), callerEdits(readFile(p), byName))
+    if r.applied > 0:
+      result.docs = result.docs + r.applied
+      if O.write:
+        writeFile(p, r.text)
   result.files = changed.len
   if not O.write:
     return
   for p in all:
     if p in changed or mentions(texts[p], named):
       toCheck.add(p)
-  for e in runChecks(O, toCheck):
+  for e in (if O.rounds > 0: runChecks(O, toCheck) else: @[]):
     before.inc(errorKey(O.root, e))
   for p in changed:
     writeFile(p, texts[p])
-  while result.rounds < max(1, O.rounds):
+  while result.rounds < O.rounds:
     result.rounds = result.rounds + 1
     errs = runChecks(O, toCheck)
     repaired = repairRound(O, errs, result)
@@ -488,7 +518,7 @@ proc fixLines*(R: FixRunReport, write: bool): seq[string] {.role: helper,
   result = @[]
   result.add("ANSWER FIX - " & $R.rewrites.len & " site(s) became Answer[T] " &
     "in " & $R.files & " file(s); " & $R.edits & " edit(s), " & $R.readers &
-    " reader(s) -> .value, " & $R.mismatches & " type mismatch(es) answered, " & $R.imports & " import(s) added, " & $R.rounds &
+    " reader(s) -> .value, " & $R.mismatches & " type mismatch(es) answered, " & $R.imports & " import(s) added, " & $R.docs & " reader(s) in README/docs, " & $R.rounds &
     " check round(s).")
   if not write:
     result.add("  (dry run: nothing written; add --write)")

@@ -174,3 +174,42 @@ proc t() =
       "  result = answer[Cfg](x)\n"
     check retypeAt("  r = refuse[string](\"no\")\n", 1, "Cfg").text ==
       "  r = refuse[Cfg](\"no\")\n"
+
+suite "answer_fix: more compiler answers":
+  # {.testKind: tkUnit, covers: "constructorsOn".}
+  test "both constructors of an if-expression":
+    var
+      got: tuple[text: string, ok: bool] = constructorsOn(
+        "  result = if a: (true, s, \"\") else: (false, \"\", \"no\")\n", 1, 12,
+        "string", "")
+    check got.ok
+    check got.text == "  result = if a: answer(s) else: refuse[string](\"no\")\n"
+
+  # {.testKind: tkUnit, covers: "constructorsOn".}
+  test "a positional constructor the compiler named, ok not a literal":
+    check constructorsOn("  result = (r.ok, text(r.value), r.err)\n", 1, 12,
+      "string", "").text ==
+      "  result = Answer[string](ok: r.ok, value: text(r.value), err: r.err)\n"
+
+  # {.testKind: tkUnit, covers: "routineNamed".}
+  test "a callback handed by name gets the Answer its proc type wants":
+    var
+      got: tuple[text: string, ok: bool] = routineNamed("""
+proc fake(h: int): tuple[ok: bool, data: seq[byte], err: string] =
+  result = (true, @[1'u8], "")
+""", "fake")
+    check got.ok
+    check "proc fake(h: int): Answer[seq[byte]] =" in got.text
+    check "result = answer[seq[byte]](@[1'u8])" in got.text
+
+  # {.testKind: tkUnit, covers: "lambdaAt".}
+  test "a proc written in place gets the Answer too":
+    var
+      got: tuple[text: string, ok: bool] = lambdaAt("""
+proc provider(): Provider =
+  result = proc (h: int): tuple[ok: bool, data: seq[byte], err: string] {.closure.} =
+    result = (false, @[], "none")
+""", 2)
+    check got.ok
+    check "Answer[seq[byte]] {.closure.}" in got.text
+    check "result = refuse[seq[byte]](\"none\")" in got.text
