@@ -120,3 +120,10 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: owlkettle sources with views but no `BackCapture` print NO BACK; web sources need a keydown Escape and a mouseup button 3 on document; `FileChooserDialog` in an owlkettle app prints OWN CHOOSER; a test holds a good and a bad fixture for each.
   needs: nobody
   plan: two greps in ui-hints.sh first (MAYBE lines), promoted to flush-check findings once the Atlas apps pass; Atlas-Taskbar and Atlas-Explorer still read back through their own captures (TODOs in those repos).
+
+- [ ] `fix answers` rewrites inline (ok, X, err) tuples only; declared result objects (`FooResult = object ok, x, err`) are left: 43 in Bifrost, 11 in Geist, 9 in Nebel.
+  why: ANSWER SHAPES keeps listing them, and an agent then rewrites them by hand.
+  start: otter-repo-graph kinds <repo> | grep "type "
+  done when: `fix answers` turns such an object into `Foo* = Answer[T]` (or replaces Foo by Answer[T] everywhere), renames the `x:` label in every `Foo(...)` constructor to `value:`, and the compiler loop fixes the readers; Geist's KeyResult and UserResult pass through it with its tests green.
+  needs: nobody
+  plan: a declared site in answer_fix.nim beside the alias site: read the object's fields from the type section (doc lines skipped), keep the type's own doc comment, drop field pragmas; constructors are found by the type's name in every file. Try first whether a custom pragma (`role`) may stay on a type alias.
