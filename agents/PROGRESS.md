@@ -33,8 +33,9 @@ have one mechanical answer, write that answer into Otter.
                                            test_decl_fix.nim (3); both in `nimble test`
 ```
 
-Checked on Bifrost: 92 sites, 231 readers, 58 type mismatches, 15 imports, 0 left;
-Bifrost's suite after the rewrite: see Bifrost's PROGRESS.md.
+Checked on three repositories (README, Example 3): Bifrost 92 sites, Geist 192, Nebel 295;
+all their suites pass with the same counts as before. Otter: nimble test 399 OK, 0 failed,
+agent hook and repo check regressions passed.
 
 Last problem and its fix: five runs on Bifrost, each one's LEFT list read and turned into
 a rule (positional constructors after any `=`, typed initializers belong to their own

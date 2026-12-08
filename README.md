@@ -1048,12 +1048,23 @@ git commit -am "before fix answers"          # the rewrite is undone with git ch
 Errors that were there before the run are checked first and not counted. What
 is left is printed as `LEFT - file:line  message`: those places need a person.
 
-Example 3: Bifrost, 2026-12-08. 92 tuples in 59 files, 231 readers, 58 type
-mismatches, 15 imports; 0 left; the test suite passed unchanged. About 3
-minutes, nearly all of it `nim check`.
-Geist the same day: 192 tuples in 81 files, 7 left (one adapter to another
-repository's own tuple type, NullOpen, which must stay a tuple; the rest
-led to the callback and if-expression rules above).
+Example 3: three repositories, 2026-12-08, bottom first (each one's pin moved
+before the next was run):
+
+```text
+  repo     tuples  files  readers  mismatches  left for a person      suites after
+  ───────  ──────  ─────  ───────  ──────────  ─────────────────────  ────────────────
+  Bifrost      92     59      155          55  1 (a soak file built   1033 OK, 0 failed
+                                                 with --threads:on)
+  Geist       192     81      261         115  4 (NullOpen belongs    533 OK, 0 failed
+                                                 to Null-QueryAPIs)
+  Nebel       295    102      625         270  5 (a block tuple, a    451 + 86 + 12 OK
+                                                 parameter named
+                                                 refuse)
+```
+
+Each run took 3 to 15 minutes, nearly all of it `nim check`. Every place left
+for a person in these runs became a rule of the loop, except the three named.
 
 `fromTuple` (Fylgia, protocols/containers/answer) is the bridge to a routine
 that still answers a tuple, usually one in another repository that was not
