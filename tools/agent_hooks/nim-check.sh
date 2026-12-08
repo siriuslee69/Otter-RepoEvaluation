@@ -209,6 +209,11 @@ done
 
 [ "$checked" -gt 0 ] || exit 2
 [ "$found" = 0 ] && exit 0
+# The declaration findings have one mechanical answer each; say so once, so
+# nobody types them line by line (decl_fix.nim).
+if grep -q -e 'without a default value' -e 'let. declaration' -e 'let. in a block' -e 'repeated .var' "$report"; then
+  printf 'fix: $(%s) fix decls <file> --write   answers every var/let line above at once\n' "$here/otter-build.sh" >> "$report"
+fi
 if [ -n "$root" ]; then
   bash "$here/report-once.sh" --root "$root" < "$report"
 else

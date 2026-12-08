@@ -34,6 +34,8 @@ const
     "test_embedded",
     "test_families",
     "test_kinds",
+    "test_answer_fix",
+    "test_decl_fix",
     "test_word_kin",
     "test_mirrors_across",
     "test_layout",

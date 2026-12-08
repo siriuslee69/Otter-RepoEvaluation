@@ -1007,6 +1007,59 @@ objects with `ok` and `err`:
   two or more         Answer[O], O an object holding them
 ```
 
+#### Fixing them: `fix answers` and `fix decls` 🔧
+
+Some findings have exactly one right answer. Typing that answer in by hand,
+file after file, costs an agent hours and teaches nothing. Otter does it.
+
+```sh
+git commit -am "before fix answers"          # the rewrite is undone with git checkout .
+./bin/otter-repo-graph fix answers <repo>            # dry run: what would change
+./bin/otter-repo-graph fix answers <repo> --write    # rewrite, then let nim check point
+./bin/otter-repo-graph fix decls <file|folder> --write
+```
+
+`fix answers` works in two halves:
+
+```text
+  half          what it does                                   module
+  ────────────  ─────────────────────────────────────────────  ────────────────────
+  1. the text   every tuple[ok: bool, x: T, err: string] in    answer_fix.nim
+                src/ that is a routine's return type, a
+                variable's, a parameter's or an alias
+                becomes Answer[T]; inside the routine:
+                  (ok: false, x: @[], err: "why") -> refuse[T]("why")
+                  (ok: true,  x: v,   err: "")    -> answer(v)
+                  result.x                         -> result.value
+                readers in other files, by routine name
+  2. compiler   `nim check` on every file that changed or      answer_fix_loop.nim
+                names a rewritten routine, side by side, and
+                each error it knows is answered, up to 6 rounds:
+                  undeclared field 'x' ... Answer   -> .value
+                  undeclared 'Answer' / 'answer'    -> the import
+                  a tuple where Answer is wanted    -> the Answer form,
+                                                       or fromTuple(call)
+                  an Answer where a tuple is held   -> the holder too
+                  answer(v) of the wrong type       -> answer[T](v)
+```
+
+Errors that were there before the run are checked first and not counted. What
+is left is printed as `LEFT - file:line  message`: those places need a person.
+
+Example 3: Bifrost, 2026-12-08. 92 tuples in 59 files, 231 readers, 58 type
+mismatches, 15 imports; 0 left; the test suite passed unchanged. About 3
+minutes, nearly all of it `nim check`.
+
+`fromTuple` (Fylgia, protocols/containers/answer) is the bridge to a routine
+that still answers a tuple, usually one in another repository that was not
+rewritten yet. When that repository changes, `fromTuple` of an Answer hands it
+back unchanged, so nothing breaks.
+
+`fix decls` answers the declaration findings of nim-check.sh: a start value for
+every `var` (0, "", @[], nil, default(T)), `let` -> `var` inside routines (a
+module-level `let` stays: a module-level `var` is not gcsafe), and single `var`
+lines in a row -> one block. nim-check.sh names the command under its findings.
+
 #### Across repositories 🌉
 
 `kinds A B C` reads each repository on its own thread (Fylgia's
@@ -1618,6 +1671,12 @@ Measured on 26 repos (34 231 chunks in 8 363 files): 23 s, one core. `examples/s
 the same routine in four languages; `evaluation/tests/test_similar.nim` reads its answers.
 
 ## Issue Playbook
+- `fix answers` needs Fylgia-Utils with `fromTuple` (commit cf0b107 or later) on the
+  repository's Nim path; with an older pin every wrapped foreign call stays in LEFT as
+  `undeclared identifier: 'fromTuple'`. Move the repository's Fylgia pin first. It
+  checks with plain `nim check`: code behind a `-d:` switch that is off is not seen,
+  so run the repository's flag tasks (Bifrost: testMinimalAme, testHandshakeFlags) after.
+  A destructured tuple `var (ok, b, err) = f()` cannot become an Answer and stays in LEFT.
 - Source reports are best-effort readings, not compiler proofs. Unused-import
   candidates are read from the exports of local modules; modules outside the
   repository (std, submodules) are never reported. For an exact check run

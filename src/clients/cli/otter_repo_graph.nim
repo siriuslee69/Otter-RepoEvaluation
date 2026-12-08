@@ -3,13 +3,15 @@
 ## | -> Analyze repos, write artifacts, and run sample calls  |
 ## ============================================================
 
-import std/[json, os, strutils]
+import std/[cpuinfo, json, os, strutils]
 
 import runePragmas
 import ../../otter_repo_evaluation
 import ../../protocols/trace_run
 import ../../protocols/machine_code
 import ../../protocols/code_stats/doors
+import ../../protocols/code_stats/answer_fix_loop
+import ../../protocols/code_stats/decl_fix
 
 proc runTraceCmd(A: seq[string]) {.role: orchestrator, tag: "tracing".} =
   ## otter trace <repoRoot> <testFile> [--keep] [--timeout:SEC]
@@ -71,6 +73,12 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "      files that are one walk written twice (MIRRORS), hand-made (ok, X, err) (ANSWER SHAPES)"
   echo "  otter_repo_graph kinds repoA repoB [repoC...] [--against repoD...] [--json] [--layout]"
   echo "      the same across repositories, read in parallel; only pairs that cross are compared"
+  echo "  otter_repo_graph fix answers [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
+  echo "      rewrites hand-made (ok, X, err) tuples into Answer[T], then lets nim check point at every"
+  echo "      reader (.X -> .value) and missing import; prints what is left for a person"
+  echo "  otter_repo_graph fix decls <file|folder>... [--write]"
+  echo "      nim-check's declaration findings, answered: a start value for every var, let -> var"
+  echo "      inside routines, single var lines in a row -> one block"
   echo "  otter_repo_graph words repo... [--top:N] [--unknown]"
   echo "      the name words used most, and their kin group (word_kin.nim)"
   echo "  otter_repo_graph doors [repoRoot] [--json]"
@@ -384,6 +392,65 @@ proc runKinds(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
   if r.error.len > 0 or r.total + m.total + a.total > 0:
     quit(1)
 
+proc runFixDecls(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `fix decls`: files or folders, `--write`.
+  ## decl_fix.nim on every .nim file named (folders: all of theirs).
+  var
+    P: seq[string] = @[]
+    d: DeclFix = DeclFix()
+    total: DeclFix = DeclFix()
+    files: int = 0
+  for a in positionalArgs(args):
+    if dirExists(a):
+      for p in walkDirRec(a):
+        if p.endsWith(".nim") and "/submodules/" notin p and "/nimcache" notin p:
+          P.add(p)
+    elif fileExists(a):
+      P.add(a)
+  for p in P:
+    d = fixDecls(readFile(p))
+    if d.values + d.lets + d.merged == 0:
+      continue
+    files = files + 1
+    total.values = total.values + d.values
+    total.lets = total.lets + d.lets
+    total.merged = total.merged + d.merged
+    echo "  ", p, "  ", d.values, " value(s), ", d.lets, " let(s), ", d.merged, " line(s) merged"
+    if flagPresent(args, "--write"):
+      writeFile(p, d.text)
+  echo "DECL FIX - ", files, " file(s): ", total.values, " start value(s), ",
+    total.lets, " let -> var, ", total.merged, " var line(s) merged into blocks",
+    (if flagPresent(args, "--write"): "" else: " (dry run: add --write)")
+
+proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `fix`. `answers [root]`: answer_fix_loop.nim.
+  ## Exit 1 when compiler errors are left, 2 on a wrong call.
+  var
+    items: seq[string] = positionalArgs(args)
+    O: FixRunOptions = FixRunOptions(root: ".", targets: @[], write: false,
+      rounds: 6, jobs: countProcessors(), nimFlags: "")
+    R: FixRunReport = FixRunReport()
+  if items.len > 0 and items[0] == "decls":
+    runFixDecls(args[1 .. ^1])
+    return
+  if items.len == 0 or items[0] != "answers":
+    echo "Usage: otter_repo_graph fix answers [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
+    quit(2)
+  if items.len > 1:
+    O.root = items[1]
+  O.write = flagPresent(args, "--write")
+  O.rounds = flagInt(args, "--rounds:", 6)
+  O.jobs = flagInt(args, "--jobs:", max(1, countProcessors()))
+  O.nimFlags = flagText(args, "--nim:", "")
+  for p in flagText(args, "--files:", "").split(','):
+    if p.strip().len > 0:
+      O.targets.add(p.strip())
+  R = fixAnswers(O)
+  for line in fixLines(R, O.write):
+    echo line
+  if R.left.len > 0:
+    quit(1)
+
 proc runWords(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
   ## args: the words after `words`: repositories, `--top:N` (60),
   ## `--unknown`. The name words used most, with their kin group.
@@ -621,6 +688,8 @@ proc runCli*() {.role: orchestrator, tag: "graph|execution".} =
     runContinuity(rest)
   of "kinds":
     runKinds(rest)
+  of "fix":
+    runFix(rest)
   of "words":
     runWords(rest)
   of "similar":

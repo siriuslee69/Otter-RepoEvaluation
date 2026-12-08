@@ -1,6 +1,46 @@
 # Progress
 
-Commit Message: KINDS: word kin, answer shapes, mirrors, across repositories (done)
+Commit Message: fix answers and fix decls: Otter answers its own mechanical findings
+
+## 2026-12-08 fix answers, fix decls (the plan, then what was built)
+
+Asked: where findings come back again and again and cost an agent many tokens but
+have one mechanical answer, write that answer into Otter.
+
+```text
+  finding (where it was counted)               size                   answer
+  -------------------------------------------  ---------------------  ---------------------------
+  ANSWER SHAPES (Bifrost, Geist, Nebel)         156 + 214 + 338 sites  fix answers <repo> --write
+  nim-check: var without value, let, repeated   every edit of a file   fix decls <file> --write
+    var lines (Bifrost done-check: 30 lines in
+    4 files)
+```
+
+```text
+  part                                   where
+  -------------------------------------  ---------------------------------------------
+  text rewrite (sites, constructors,     src/protocols/code_stats/answer_fix.nim
+    readers by name, one site the
+    compiler named)
+  compiler loop (nim check side by side, src/protocols/code_stats/answer_fix_loop.nim
+    baseline, repairs, rounds)
+  declaration fixer                      src/protocols/code_stats/decl_fix.nim
+  CLI                                    otter-repo-graph fix answers | fix decls
+  the bridge for foreign tuples          Fylgia-Utils: fromTuple (cf0b107)
+  hints                                  ANSWER SHAPES heading and nim-check.sh name the
+                                           command to run
+  tests                                  evaluation/tests/test_answer_fix.nim (14),
+                                           test_decl_fix.nim (3); both in `nimble test`
+```
+
+Checked on Bifrost: 92 sites, 231 readers, 58 type mismatches, 15 imports, 0 left;
+Bifrost's suite after the rewrite: see Bifrost's PROGRESS.md.
+
+Last problem and its fix: five runs on Bifrost, each one's LEFT list read and turned into
+a rule (positional constructors after any `=`, typed initializers belong to their own
+variable, multi-line compiler messages, a baseline so old errors are not counted, a
+reader inside a constructor travels with it, `result` holders, object-field holders).
+
 
 ## 2026-12-06 KINDS grows: word kin, answer shapes, mirrors, many repos
 

@@ -260,7 +260,9 @@ proc answerLines*(r: AnswerReport): seq[string] {.role: helper,
     return
   result.add("ANSWER SHAPES - " & $r.total & " hand-made (ok, X, err) " &
     "shape(s): " & $r.inline & " inline, " & $r.declared & " declared. " &
-    "Answer[T] (Fylgia protocols/containers/answer) replaces them.")
+    "Answer[T] (Fylgia protocols/containers/answer) replaces them. " &
+    "Rewrite them with: otter-repo-graph fix answers <repo> --write " &
+    "(commit first; it prints what is left for a person).")
   for (p, n) in r.byFile[0 ..< min(answerFilesShown, r.byFile.len)]:
     result.add("  " & align($n, 4) & "  " & p)
   for s in r.sites[0 ..< min(answerSitesShown, r.sites.len)]:
