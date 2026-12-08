@@ -528,9 +528,14 @@ proc fixAnswers*(O: FixRunOptions): FixRunReport {.role: orchestrator,
     repaired = repairRound(O, errs, result)
     if repaired.len == 0:
       break
+  ## An error counts as older than the run only in a file the run did not
+  ## change: in a changed file it may be the rewrite's own (nebel/handshake.nim:
+  ## a moved Bifrost pin broke it first, the rewrite left it broken). A
+  ## repair-only run (nothing rewritten) shows everything that is left.
   for e in errs:
     key = errorKey(O.root, e)
-    if before.getOrDefault(key) > 0:
+    if before.getOrDefault(key) > 0 and e.path notin changed and
+        changed.len > 0:
       before.inc(key, -1)
       result.earlier = result.earlier + 1
       continue

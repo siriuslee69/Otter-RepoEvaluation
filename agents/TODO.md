@@ -126,4 +126,6 @@ An item that is done is removed here and named in PROGRESS.md.
   start: otter-repo-graph kinds <repo> | grep "type "
   done when: `fix answers` turns such an object into `Foo* = Answer[T]` (or replaces Foo by Answer[T] everywhere), renames the `x:` label in every `Foo(...)` constructor to `value:`, and the compiler loop fixes the readers; Geist's KeyResult and UserResult pass through it with its tests green.
   needs: nobody
+  also: a tuple alias written as a block (`Name = tuple` with one field per line,
+    Nebel handshake.nim AnsweredHello) is not read yet either.
   plan: a declared site in answer_fix.nim beside the alias site: read the object's fields from the type section (doc lines skipped), keep the type's own doc comment, drop field pragmas; constructors are found by the type's name in every file. Try first whether a custom pragma (`role`) may stay on a type alias.
