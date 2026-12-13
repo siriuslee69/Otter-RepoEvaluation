@@ -16,7 +16,7 @@
 ## them itself, because the tree changes under us while an agent works
 ## and a stale chart is worse than a slow one.
 
-import std/[os, sets, strutils, tables]
+import std/[os, sequtils, sets, strutils, tables]
 
 import ./pipeline
 import ./inventory
@@ -36,6 +36,7 @@ import ./layout
 import ./state_writes
 import ./yields
 import ./secrets
+import ./secret_words
 import ./config_touch
 import ./timeline
 import ./unused
@@ -289,6 +290,7 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     graph: tuple[edges: seq[CallEdge], unresolved: seq[string]] = (
       edges: @[], unresolved: @[])
     wholeGraph: RepoGraph = RepoGraph()
+    crashGraph: RepoGraph = RepoGraph()
     tests: seq[TestInfo] = @[]
     walk: CoverWalk = CoverWalk()
     marks: HashSet[string] = initHashSet[string]()
@@ -341,6 +343,10 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
   walk = walkTests(all, tests, graph.edges)
   wholeGraph = RepoGraph(rootDir: normDir, functions: parts.src,
     edges: graph.edges)
+  ## crashGraph: without the examples. One may stop itself; nothing here runs it.
+  crashGraph = wholeGraph
+  crashGraph.functions = parts.src.filterIt(not sampleFile(
+    normalizeSlashes(relativePath(it.sourcePath, normDir))))
 
   # ---- stage 2: every report that reads only the parse ------------------
   #
@@ -367,7 +373,7 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     result.embedded = embeddedOf(normDir, allSourceFiles)
     result.layout = layoutOf(parts.src, normDir)
     result.state = stateWritesOf(wholeGraph, outside = parts.tests)
-    result.aborts = abortReachOf(wholeGraph, escapingOf(wholeGraph))
+    result.aborts = abortReachOf(crashGraph, escapingOf(crashGraph))
     result.callDepth = callDepthOf(parts.src, graph.edges, normDir)
     result.coupling = couplingOf(parts.src, graph.edges, normDir,
       walk.hits, walk.edge, walk.regress, walk.bug)
