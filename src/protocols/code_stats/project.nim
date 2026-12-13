@@ -39,6 +39,7 @@ import ./secrets
 import ./config_touch
 import ./timeline
 import ./unused
+import ./neighbours
 import ./call_depth
 import ./coupling
 import ../repo_graph/graph_builder
@@ -190,6 +191,14 @@ proc addPassedCalls(A: var seq[FunctionInfo]) {.role: actor, tag: "stats".} =
         f.calls.add(name)
 
 
+proc uncalledExports(A: seq[FunctionInfo], called: HashSet[string]): HashSet[string]
+    {.role: parser, tag: "stats".} =
+  ## A: every routine. called: lowered names. The exported ones nothing here calls.
+  result = initHashSet[string]()
+  for f in A:
+    if f.isExported and f.name.toLowerAscii() notin called:
+      result.incl(f.name.toLowerAscii())
+
 proc calledNamesOf(dir: string, A: seq[FunctionInfo]): HashSet[string]
     {.role: truthBuilder, tag: "stats".} =
   ## dir: the repository   A: every routine in it.
@@ -227,6 +236,7 @@ proc calledNamesOf(dir: string, A: seq[FunctionInfo]): HashSet[string]
       result.incl(name.toLowerAscii())
     for name in dottedNamesIn(lines, known):
       result.incl(name.toLowerAscii())
+  result = result + namesUsedBeside(dir, uncalledExports(A, result))
 
 proc keptSourceFiles(dir: string): seq[string] {.role: dataFetcher,
     tag: "stats".} =

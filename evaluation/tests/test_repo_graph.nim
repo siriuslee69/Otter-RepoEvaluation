@@ -428,6 +428,14 @@ proc start*(): string =
         "    checkBuilt)"], known)
     check "checkBuilt" in got
 
+  # {.testKind: tkRegression, covers: "passedNames", pins: "every command of a command table was reported as unused".}
+  test "a routine kept in a table or a variable is used":
+    var
+      known: HashSet[string] = ["cmdinfo", "cmdlist", "serveone", "idle"].toHashSet()
+      got: seq[string] = passedNames(@["    Command(name: \"info\", run: cmdInfo),",
+        "  steps = [cmdList, other]", "  handler = serveOne", "proc idle() ="], known)
+    check got == @["cmdInfo", "cmdList", "serveOne"]
+
 suite "otter test walk: what a test really reaches":
   # {.testKind: tkRegression, pins: "calls resolved to a forward declaration, so the routine itself read as untested".}
   test "a forward-declared routine is reached through its declaration":

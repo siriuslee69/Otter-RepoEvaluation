@@ -1326,7 +1326,8 @@ proc addPassedNames(s: string, known: HashSet[string], prevEnd: char,
     before = edgeBefore(s, i)
     if before == ' ':
       before = prevEnd
-    if before in {'(', ','} and edgeAfter(s, stop) in {',', ')'} and
+    if before in {'(', ',', '[', ':', '='} and
+        edgeAfter(s, stop) in {',', ')', ']', ' '} and
         (known.len == 0 or name.toLowerAscii() in known) and name notin R:
       R.add(name)
     i = stop
@@ -1336,10 +1337,11 @@ proc passedNames*(lines: seq[string], known: HashSet[string]): seq[string]
   ## lines: one file   known: every routine name in the tree, lowered.
   ##
   ## Routines handed over by name instead of called. The name sits alone
-  ## between two argument edges, so nothing reads it as a call:
+  ## between two argument edges or after `:` and `=`, so nothing reads it as a call:
   ##
   ##   createThread(t, serveThread, args)    <- serveThread runs, on a thread
   ##   rows.sort(cmpRows)                    <- cmpRows runs, inside sort
+  ##   Command(name: "info", run: cmdInfo)   <- cmdInfo runs, from a table
   ##
   ## Only names of real routines count, so an ordinary variable passed
   ## the same way is never mistaken for one. An empty `known` keeps every

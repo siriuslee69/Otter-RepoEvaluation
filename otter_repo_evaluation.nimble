@@ -33,6 +33,7 @@ const
     "test_insights",
     "test_embedded",
     "test_field_use",
+    "test_neighbours",
     "test_families",
     "test_kinds",
     "test_answer_fix",
