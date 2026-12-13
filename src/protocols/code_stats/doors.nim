@@ -255,11 +255,12 @@ proc readerIn(rhs: string): string {.role: parser.} =
 
 proc isCleanRhs(rhs: string): bool {.role: parser.} =
   ## rhs: the right side of an assignment. True when it passes the number
-  ## through a check: `bounded`, `toInt` of a Bounded, `min`, `clamp`, or any
+  ## through a check: `bounded`, `toInt` of a Bounded, `min`, `clamp`, Fylgia's
+  ## `takeCount` (refuses more items than the message has bytes for), or any
   ## routine called checked... or bounded... (Bifrost's `checkedAmeWireLen(x,
   ## limit, what)` is such a door already).
   result = false
-  for w in ["bounded", "toInt", "min", "clamp"]:
+  for w in ["bounded", "toInt", "min", "clamp", "takeCount"]:
     if hasIdent(rhs, w):
       return true
   for c in callsOf(rhs):
@@ -494,10 +495,14 @@ proc useAfter(v: View, name: string, at: int): tuple[line: int, call: string]
     i = i + 1
 
 proc readsFormat(name: string): bool {.role: parser.} =
-  ## name: a routine name. True when it takes the format of a text apart.
+  ## name: a routine name. True when it takes the format of a text apart. A
+  ## number at a known place (readU32Le) has one reading only and does not count.
   var
     W: seq[string] = camelWords(name)
   result = W.len > 0 and W[0] in readerWords
+  for w in W:
+    if w in ["u8", "u16", "u32", "u64"]:
+      result = false
 
 proc plainChecks(A: seq[FunctionInfo]): HashSet[string] {.role: parser.} =
   ## A: every routine. The checks that judge exactly the text they are handed:

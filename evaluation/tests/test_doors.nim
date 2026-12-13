@@ -151,6 +151,21 @@ proc badLoop(secret: seq[byte]): bool {.role: parser.} =
     if b == 0'u8:
       return false
 
+proc decodeCounted(A: openArray[byte]) {.role: parser.} =
+  var
+    o: int = 0
+    n: int = takeCount(A, o, 4, 8)
+  for i in 0 ..< n:
+    discard i
+
+proc isFar(A: openArray[byte], i: int): bool {.role: parser.} =
+  result = (readU32Le(A, i) and 1'u32) != 0'u32
+
+proc cellOf(A: seq[byte], i: int): seq[byte] {.role: parser.} =
+  if isFar(A, i):
+    return @[]
+  result = rawCell(A, i)
+
 proc okCompare(tag, other: seq[byte]): bool {.role: parser.} =
   result = constantTimeEqual(tag, other)
 
