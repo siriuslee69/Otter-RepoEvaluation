@@ -44,6 +44,7 @@ import std/[algorithm, sets, strutils, tables]
 
 import ../repo_graph/types as graphTypes
 import ./type_decls
+import ./field_use
 import runePragmas
 
 const
@@ -374,6 +375,19 @@ proc mapTouches*(A: var seq[ConfigField], F: seq[FunctionInfo]): int
     A[i].verdict = verdictOf(A[i])
     i = i + 1
 
+proc secondLook(A: var seq[ConfigField], U: FieldUse) {.role: truthBuilder,
+    tag: "stats".} =
+  ## A <- every setting, judged   U <- every name read and set in the whole tree
+  ## Takes back a verdict that some line of the tree speaks against (field_use.nim).
+  var
+    i: int = 0
+  while i < A.len:
+    if A[i].verdict in ["does nothing", "untouched"] and A[i].name in U.read:
+      A[i].verdict = "fine"
+    if A[i].verdict == "never set" and A[i].name in U.set:
+      A[i].verdict = "fine"
+    i = i + 1
+
 proc settingsNamedIn(t: string, names: HashSet[string]): seq[string]
     {.role: parser, tag: "stats".} =
   ## t: one guard line; names: every setting name.
@@ -539,6 +553,7 @@ proc configReportOf*(rootDir: string, files: seq[string],
   if rows.len == 0:
     return
   result.touchingFunctions = mapTouches(rows, F)
+  secondLook(rows, fieldUseOf(files))
   result.conflicts = refusedPairs(rows, F, rootDir)
   for row in contestedPairs(rows):
     result.conflicts.add(row)

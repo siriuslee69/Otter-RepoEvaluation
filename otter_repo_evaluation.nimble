@@ -32,6 +32,7 @@ const
     "test_test_ui",
     "test_insights",
     "test_embedded",
+    "test_field_use",
     "test_families",
     "test_kinds",
     "test_answer_fix",
