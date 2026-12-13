@@ -174,6 +174,32 @@ suite "state writes: reads that do not start from a name":
     check fieldUses("hashes[i] = tasks[i].hash", recvs, "hash").reads == 1
     check fieldUses("x = tasks[idx[j]].hash", recvs, "hash").reads == 1
 
+
+  # {.testKind: tkRegression, covers: "fieldsHolding ownerFieldAt", pins: "R.desk.lastErr was never counted as reading lastErr".}
+  test "a read through the field that holds the object":
+    var
+      root: string = getTempDir() / "otter_state_inside"
+      r: StateReport = StateReport()
+    createDir(root / "src")
+    writeFile(root / "src" / "relay.nim", """
+type
+  Desk* {.role: truthState.} = object
+    lastErr*: string
+    lost*: string
+  Run* {.role: truthState.} = object
+    desk*: Desk
+
+proc fail*(D: var Desk, s: string) {.role: actor.} =
+  D.lastErr = s
+  D.lost = s
+
+proc report*(R: Run): string =
+  result = "failed: " & R.desk.lastErr
+""")
+    r = stateWritesOf(analyzeRepo(root))
+    check "Desk.lastErr" notin r.unread
+    check "Desk.lost" in r.unread
+
 suite "state writes: a test stands in for the caller":
 
   # {.testKind: tkRegression, covers: "testBlocks readReceivers", pins: "a field only a test block read was called never read".}

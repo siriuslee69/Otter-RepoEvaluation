@@ -374,10 +374,22 @@ proc useKind*(after: string): int {.role: parser,
       return 2
     return 1
 
+proc ownerFieldAt(s: string, at: int): string {.role: parser,
+    tag: "graph|state".} =
+  ## s: bare code   at: the dot in front of a field.
+  ## `R.desk.lastErr` at the last dot -> ".desk": the field the object is kept
+  ## in. "" when the object is no field of another.
+  var
+    i: int = at
+  while i > 0 and isIdentChar(s[i - 1]):
+    i = i - 1
+  result = if i > 0 and i < at and s[i - 1] == '.': s[i - 1 ..< at] else: ""
+
 proc fieldUses*(line: string, recvs: HashSet[string], field: string):
     tuple[writes, folds, reads: int] {.role: parser,
     tag: "graph|state".} =
-  ## line: one line of a routine   recvs: names holding the state
+  ## line: one line of a routine   recvs: names holding the state; one with a
+  ## dot in front (".desk") is a field that holds it, in any object.
   ## field: the entry being asked about.
   ##
   ## `S.price = S.price + 1` has two mentions on one line: the first
@@ -399,7 +411,7 @@ proc fieldUses*(line: string, recvs: HashSet[string], field: string):
     after = at + needle.len
     if after < s.len and isIdentChar(s[after]):
       continue
-    if rootIdentAt(s, at) notin recvs:
+    if rootIdentAt(s, at) notin recvs and ownerFieldAt(s, at) notin recvs:
       continue
     kind = useKind(s[after .. ^1])
     if kind == 1:
@@ -437,7 +449,7 @@ proc wholeWord(hay, needle: string): bool {.role: parser,
   ## hay: any text   needle: a name.
   ## Whether the name stands there on its own. `Feed` is inside
   ## `FeedRow`, and treating that as a match would tie two different
-  ## types together.
+  ## types together. A needle that begins with a dot (".desk") may follow a name.
   var
     at: int = 0
     from0: int = 0
@@ -447,7 +459,7 @@ proc wholeWord(hay, needle: string): bool {.role: parser,
     if at < 0:
       return
     from0 = at + needle.len
-    if at > 0 and isIdentChar(hay[at - 1]):
+    if needle[0] != '.' and at > 0 and isIdentChar(hay[at - 1]):
       continue
     if at + needle.len < hay.len and isIdentChar(hay[at + needle.len]):
       continue
@@ -851,6 +863,16 @@ proc containersOf(states: seq[StateType], tName: string): HashSet[string]
       if e.typeName != tName and wholeWord(e.typeName, tName):
         result.incl(e.field)
 
+proc fieldsHolding(states: seq[StateType], tName: string): HashSet[string]
+    {.role: truthBuilder, tag: "graph|state".} =
+  ## states: every type in the repository   tName: the state type.
+  ## ".desk" for every entry that IS one of these: `desk: RelayDesk`.
+  result = initHashSet[string]()
+  for st in states:
+    for e in st.entries:
+      if e.typeName == tName:
+        result.incl("." & e.field)
+
 proc globalsAt(globals: Table[string, seq[tuple[name, typ: string]]],
     path, tName: string): HashSet[string] {.role: parser,
     tag: "graph|state".} =
@@ -909,19 +931,20 @@ proc holdersOf(g: RepoGraph, texts: seq[string], tName: string,
   ## what keeps this from reading every routine once per entry.
   var
     containers: HashSet[string] = containersOf(states, tName)
+    inside: HashSet[string] = fieldsHolding(states, tName)
     mine: HashSet[string] = initHashSet[string]()
     writes: HashSet[string] = initHashSet[string]()
     reads: HashSet[string] = initHashSet[string]()
     i: int = 0
   result = @[]
   while i < g.functions.len:
-    if not mightHold(texts[i], tName, containers, producers):
+    if not mightHold(texts[i], tName, containers + inside, producers):
       i = i + 1
       continue
     mine = globalsAt(globals, g.functions[i].sourcePath, tName)
     writes = writeReceivers(g.functions[i], tName, mine)
     reads = readReceivers(g.functions[i], tName, mine, containers,
-      producers)
+      producers) + inside
     if writes.len + reads.len > 0:
       result.add(StateHolder(f: g.functions[i], writes: writes,
         reads: reads))
