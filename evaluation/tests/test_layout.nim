@@ -175,24 +175,21 @@ suite "layout: steps one routine calls":
     check "runIt" in found[0].evidence
     check "steps" in found[0].evidence
 
-  # {.testKind: tkRegression, pins: "four callers of one helper set reported four times".}
-  test "several callers of the same steps are one finding, not several":
-    ## Four orchestrators reaching for the same three helpers is one
-    ## thing out of place. Reporting it four times buries everything
-    ## else -- and that several callers agree is stronger evidence,
-    ## so it is said rather than dropped.
+  # {.testKind: tkRegression, covers: "ownSteps|callersInFile", pins: "102 findings nobody could follow".}
+  test "helpers several routines share, and exported ones, are nobody's steps":
+    ## A helper three routines call cannot sit beside all three.
     var
       A: seq[FunctionInfo] = @[fn("stepOne", 10, 18)]
-      found: seq[LayoutFinding] = @[]
     A.add(filler(100, 40))
     A.add(fn("stepTwo", 600, 608))
     A.add(fn("stepThree", 610, 618))
     A.add(fn("runA", 700, 720, calls = @["stepOne", "stepTwo", "stepThree"]))
-    A.add(fn("runB", 730, 750, calls = @["stepOne", "stepTwo", "stepThree"]))
-    A.add(fn("runC", 760, 780, calls = @["stepOne", "stepTwo", "stepThree"]))
-    found = scattersIn(layoutOf(A))
-    check found.len == 1
-    check "and by 2 other routine(s)" in found[0].evidence
+    check scattersIn(layoutOf(A)).len == 1
+    A.add(fn("runB", 730, 750, calls = @["stepOne"]))
+    check scattersIn(layoutOf(A)).len == 0
+    A.delete(A.len - 1)
+    A[0].isExported = true
+    check scattersIn(layoutOf(A)).len == 0
 
 suite "layout: a file that is already two files":
 

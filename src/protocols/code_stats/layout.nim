@@ -30,7 +30,7 @@
 ##
 ## Two grounds count as evidence that routines are siblings:
 ##
-##   the same routine calls all of them     they are its steps
+##   only one routine calls all of them      they are its steps
 ##   they all return the same type          they are alternatives
 ##
 ## The second is the one that catches constructors. `families.nim`
@@ -244,15 +244,29 @@ proc isScattered(f: LayoutFinding): bool {.role: parser, tag: "stats".} =
   result = f.strangers >= layoutStrangerFloor and
     f.ownLines * layoutSpanRatio < f.span
 
-proc calleesInFile(f: FunctionInfo,
-    here: Table[string, FunctionInfo]): seq[FunctionInfo] {.role: parser,
+proc callersInFile(all: openArray[FunctionInfo],
+    here: Table[string, FunctionInfo]): CountTable[string] {.role: parser,
     tag: "stats".} =
-  ## f: one routine. here: every routine in its file, by name.
-  ## The ones it calls that live in the same file, each counted once.
+  ## all/here: one file's routines. For each name, how many of the OTHER routines of
+  ## the file call it.
+  for f in all:
+    for name in toHashSet(f.calls):
+      if name != f.name and here.hasKey(name):
+        result.inc(name)
+
+proc ownSteps(f: FunctionInfo, here: Table[string, FunctionInfo],
+    callers: CountTable[string]): seq[FunctionInfo] {.role: parser,
+    tag: "stats".} =
+  ## f: one routine. here: every routine in its file, by name. callers: see above.
+  ## The steps of f: what it calls, lives here, and nobody else here calls. A helper
+  ## that several routines share cannot sit beside each of them, and an exported one is
+  ## called from other files too: both are nobody's step and prove nothing about the
+  ## order of the file.
   var
     seen: HashSet[string] = initHashSet[string]()
   for name in f.calls:
-    if name in seen or not here.hasKey(name) or name == f.name:
+    if name in seen or not here.hasKey(name) or name == f.name or callers[name] > 1 or
+        here[name].isExported:
       continue
     seen.incl(name)
     result.add(here[name])
@@ -265,12 +279,13 @@ proc scatteredByCaller(all: seq[FunctionInfo],
   var
     callees: seq[FunctionInfo] = @[]
     found: LayoutFinding = default(LayoutFinding)
+    callers: CountTable[string] = callersInFile(all, here)
   for f in all:
-    callees = calleesInFile(f, here)
+    callees = ownSteps(f, here, callers)
     if callees.len < 3:
       continue
     found = scatterOf(all, callees,
-      "all called by `" & f.name & "`, which reads as its steps")
+      "all called by `" & f.name & "` and by nothing else: its steps")
     if isScattered(found):
       result.add(found)
 
@@ -448,31 +463,13 @@ proc cutIn(all: seq[FunctionInfo], fileLines: int): LayoutFinding {.
 
 proc mergeScattered(A: seq[LayoutFinding]): seq[LayoutFinding] {.
     role: truthBuilder, tag: "stats".} =
-  ## A: every scattered finding from one file.
-  ##
-  ## Four orchestrators calling the same five helpers is ONE thing out
-  ## of place, not four. They are merged by the members they name, and
-  ## the evidence says how many callers agreed -- which is stronger
-  ## evidence, not weaker: five routines that four different callers
-  ## all reach for really do belong together.
+  ## A: every scattered finding from one file. Steps of one caller that also all
+  ## build the same type are found twice; they are one thing out of place.
   var
-    byMembers: Table[string, LayoutFinding] = initTable[string,
-      LayoutFinding]()
-    agreed: Table[string, int] = initTable[string, int]()
-    key: string = ""
+    had: HashSet[string] = initHashSet[string]()
   for f in A:
-    key = f.path & "|" & f.routines.join(",")
-    if byMembers.hasKey(key):
-      agreed[key] = agreed[key] + 1
-      continue
-    byMembers[key] = f
-    agreed[key] = 1
-  for key, f in byMembers:
-    result.add(f)
-    if agreed[key] < 2:
-      continue
-    result[^1].evidence = f.evidence & ", and by " &
-      $(agreed[key] - 1) & " other routine(s)"
+    if not had.containsOrIncl(f.path & "|" & f.routines.join(",")):
+      result.add(f)
 
 proc worstFirst(a, b: LayoutFinding): int {.role: helper,
     tag: "stats".} =

@@ -150,3 +150,21 @@ There is no program here at all, only sentences.""")
   # {.testKind: tkEdgeCase.}
   test "a host with no multi-line string yields nothing":
     check blocksIn("int x = 1;\nint y = 2;\n", "a.c", "c").len == 0
+
+  # {.testKind: tkRegression, covers: "standsAlone|callsSomething", pins: "ASCII tables in documents reported as python, a usage text as code".}
+  test "a drawing and a usage text are not code":
+    var
+      drawing: string = "const a = \"\"\"\nThe link owns no socket by itself.\n\n" &
+        "   caller  ---->  link ---->  caller\n   import none\n\"\"\"\n"
+      usage: string = "const u = \"\"\"\nprog <a|b> [options]\n\n" &
+        "  a   moves datagrams, holds no key   (forwardd)\n" &
+        "  b   reads what it passes on         (slowd)\n\"\"\"\n"
+    check blocksIn(drawing, "src/a.nim", "nim").len == 0
+    check blocksIn(usage, "src/a.nim", "nim").len == 0
+
+  # {.testKind: tkUnit, covers: "blocksFor|sampleFile".}
+  test "a settings text is a test's input, and a finding in src":
+    var
+      body: string = "const t = \"\"\"\n[daemon]\nlisten = 1\nhome = 2\n\"\"\"\n"
+    check blocksIn(body, "evaluation/tests/test_a.nim", "nim").len == 0
+    check blocksIn(body, "src/a.nim", "nim").len == 1

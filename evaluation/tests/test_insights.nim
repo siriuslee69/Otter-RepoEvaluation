@@ -300,10 +300,10 @@ suite "secrets: things that should never have been typed in":
 
   # {.testKind: tkUnit.}
   test "the two markers do not stack":
-    check reliefOf("x # otter:allow", bVectors = true) == markerRelief
-    check reliefOf("x # otter:allow", bVectors = false) == markerRelief
-    check reliefOf("x", bVectors = true) == markerRelief
-    check reliefOf("x", bVectors = false) == 0.0
+    check reliefOf("x # otter:allow", "src/a.nim", bVectors = true) == markerRelief
+    check reliefOf("x # otter:allow", "src/a.nim", bVectors = false) == markerRelief
+    check reliefOf("x", "src/a.nim", bVectors = true) == markerRelief
+    check reliefOf("x", "src/a.nim", bVectors = false) == 0.0
 
   # {.testKind: tkRegression.}
   test "only hand-written files are worth scanning":
@@ -343,6 +343,39 @@ suite "secrets: things that should never have been typed in":
     check nameLooksSecret("sk")
     check not nameLooksSecret("taskList")
     check not nameLooksSecret("speaker")
+
+  # {.testKind: tkRegression, covers: "madeOfWords|scoreValue|scanLine", pins: "182 candidates in three repos, none of them a key".}
+  test "a path, a label, a name or a sentence is no key":
+    var
+      S: seq[SecretFind] = @[]
+    for line in ["identityPasswordFile = \"/run/secrets/relay-id\"",
+        "keyFile = \"localhost-key.pem\"",
+        "authKey = XHKDF(secret, \"ARCHIVE-AUTH-KEY-v1\")",
+        "result.passwordFile = db.setting(\"passwordFile\", \"\")",
+        "if not S.owners.hasKey(a): raise newException(ValueError, \"unknown overlay alias\")",
+        "passwordScheme* = \"geist$argon2id$v=1\"",
+        "pemBegin = \"-----BEGIN CERTIFICATE-----\"",
+        "result.password = getEnv(\"NEBEL_PASSWORD\", \"\")",
+        "mail = \"alice@b.example\"", "echo \"install webui@2.5.0.2\""]:
+      scanLine(line, "src/a.nim", "", 1, S)
+      check S.len == 0
+      S = @[]
+
+  # {.testKind: tkEdgeCase, covers: "madeOfWords|holdsPassword|sampleFile|reservedMail".}
+  test "what only looks harmless is still reported":
+    var
+      S: seq[SecretFind] = @[]
+    for line in ["key = \"kJ8x2Qm9Zp4Lw7NvTb5R\"", "password = \"correct-horse-battery-staple\"",
+        "authKey = \"b1e08ac7fa4ae8cc592d9cb297f59514\"",
+        "pem = \"-----BEGIN PRIVATE KEY-----\"", "mail = \"anna.smith@gmail.com\""]:
+      scanLine(line, "src/a.nim", "", 1, S)
+      check S.len == 1
+      S = @[]
+    # the same made-up password in a test is a test's password; a key is still a key
+    scanLine("password = \"correct-horse-battery-staple\"", "evaluation/tests/a.nim", "", 1, S)
+    check S.len == 0
+    scanLine("key = \"kJ8x2Qm9Zp4Lw7NvTb5R\"", "evaluation/tests/a.nim", "", 1, S)
+    check S.len == 1
 
 suite "config: which settings anything reads":
   # {.testKind: tkUnit.}

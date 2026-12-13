@@ -44,6 +44,7 @@ import std/[algorithm, strutils, tables]
 
 import runePragmas
 import ../repo_graph/io_utils
+import ./secret_words
 
 const
   minBlockLines*: int = 2
@@ -177,6 +178,17 @@ proc languageOfHost(ext: string): string {.role: parser,
     if row.ext == ext:
       return row.language
 
+proc standsAlone(text, word: string): bool {.role: parser, tag: "stats".} =
+  ## text: the block   word: one give-away word.
+  ## Whether the word is there as a word: `self.` is not in "by itself.".
+  var
+    at: int = text.find(word)
+  while at >= 0:
+    if at == 0 or not word[0].isAlphaNumeric() or
+        not (text[at - 1].isAlphaNumeric() or text[at - 1] == '_'):
+      return true
+    at = text.find(word, at + 1)
+
 proc scoreAgainst(text: string, s: Signature): tuple[score: int,
     reasons: seq[string]] {.role: math, tag: "stats".} =
   ## text: the block, already lower case.
@@ -188,13 +200,22 @@ proc scoreAgainst(text: string, s: Signature): tuple[score: int,
     total: int = 0
     reasons: seq[string] = @[]
   for row in s.strong:
-    if row.toLowerAscii() in text:
+    if text.standsAlone(row.toLowerAscii()):
       total = total + strongScore
       reasons.add(row.strip())
   for row in s.weak:
-    if row.toLowerAscii() in text:
+    if text.standsAlone(row.toLowerAscii()):
       total = total + weakScore
   result = (score: total, reasons: reasons)
+
+proc callsSomething(t: string): bool {.role: parser, tag: "stats".} =
+  ## t: one line. Whether it holds `name(...)`. Prose puts a space before the bracket.
+  var
+    at: int = t.find('(')
+  while at >= 0:
+    if at > 0 and (t[at - 1].isAlphaNumeric() or t[at - 1] == '_') and ')' in t[at .. ^1]:
+      return true
+    at = t.find('(', at + 1)
 
 proc looksLikeCode*(text: string): bool {.role: parser,
     tag: "stats".} =
@@ -208,7 +229,7 @@ proc looksLikeCode*(text: string): bool {.role: parser,
   ##
   ## Prose does not end its lines this way, and code mostly does:
   ##
-  ##   a line ending in ; { } : or holding () or " = "   <- coded
+  ##   a line ending in ; { } : or holding f() or " = "  <- coded
   ##   half the non-empty lines or more are coded        <- a program
   var
     seen: int = 0
@@ -220,7 +241,7 @@ proc looksLikeCode*(text: string): bool {.role: parser,
       continue
     seen = seen + 1
     if t.endsWith(";") or t.endsWith("{") or t.endsWith("}") or
-        t.endsWith(":") or ("(" in t and ")" in t) or " = " in t:
+        t.endsWith(":") or callsSomething(t) or " = " in t:
       coded = coded + 1
   result = seen >= minBlockLines and coded * 2 >= seen
 
@@ -299,6 +320,10 @@ proc blocksFor(text, path, host: string,
       continue
     got = classify(body.join("\n"))
     if got.score < reportFloor or got.language == host:
+      continue
+    # Lines of no known language in a test or an example are its input: a settings file,
+    # a table. They belong beside the check that reads them.
+    if got.language == "other" and sampleFile(path):
       continue
     result.add(EmbeddedBlock(path: path, line: startLine,
       lines: body.len, language: got.language, comment: got.comment,

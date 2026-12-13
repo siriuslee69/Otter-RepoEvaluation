@@ -45,6 +45,7 @@ import ../fylgia_threads
 import runePragmas
 
 import ../repo_graph/io_utils
+import ./secret_words
 
 const
   secretFloor*: float = 0.55
@@ -71,10 +72,11 @@ const
     ## Very short names that count only when they stand alone, so that
     ## `pk` matches and `speaker` does not.
   keyOpeners*: array[10, string] = [
-    "-----begin", "sk-", "sk_live", "pk_live", "ghp_", "gho_",
+    "private key-----", "sk-", "sk_live", "pk_live", "ghp_", "gho_",
     "akia", "aiza", "xoxb-", "eyj"
   ]
-    ## Openings that name themselves. `eyj` is how every JSON web
+    ## Openings that name themselves (the first one may stand further in: the line
+    ## that opens a private key; a certificate is public and is none). `eyj` is how every JSON web
     ## token starts once it has been encoded.
   safeWords*: array[10, string] = [
     "example", "sample", "dummy", "placeholder", "changeme",
@@ -270,7 +272,7 @@ proc userPathOf*(s: string): tuple[hit: bool, who: string]
       who.add(ch)
     # `/home/` on its own, or a placeholder, names nobody.
     if who.len > 0 and who notin ["user", "username", "you", "runner",
-        "root", "nixbld"]:
+        "root", "nixbld", "alice", "bob", "carol"]:
       return (hit: true, who: who)
 
 proc looksLikeEmail*(s: string): string {.role: parser,
@@ -369,8 +371,11 @@ proc scoreValue*(name, value: string):
     return
   ent = entropyOf(value)
   for row in keyOpeners:
-    if low.startsWith(row) or (row == "-----begin" and row in low):
+    if low.startsWith(row) or (row == keyOpeners[0] and row in low):
       opener = true
+  if not opener and madeOfWords(value) and
+      (variableName(value) or not holdsPassword(name)):
+    return
   if opener:
     score = score + 0.6
     reasons.add("it starts the way a known kind of key starts")
@@ -438,22 +443,28 @@ proc splitAssignment*(line: string): tuple[name: string, value: string]
   head = head.strip(chars = {' ', '\t', ',', ':', '"', '\''})
   if ' ' in head:
     head = head.splitWhitespace()[^1]
+  # A call or a piece of text is not a name: `if S.has(key): raise X("...")`.
+  if head.contains({'(', ')', '"', '[', ']'}) and not head.endsWith("\"]"):
+    head = ""
   result = (name: head, value: tail[a + 1 ..< b])
 
-proc reliefOf*(line: string, bVectors: bool): float {.role: parser,
+proc reliefOf*(line, path: string, bVectors: bool): float {.role: parser,
     tag: "stats".} =
   ## line <- one line of source.
+  ## path <- the file it is in, from the repository's root.
   ## bVectors: whether the whole file carries `otter:vectors`.
   ## How much to take off this line's score, and why:
   ##
   ##   the file says otter:vectors  -> markerRelief
   ##   the line says otter:allow    -> markerRelief
-  ##   neither                      -> nothing
+  ##   a test or an example          -> markerRelief, when the value is made of words
+  ##   none of these                -> nothing
   ##
-  ## The two never stack. One marker is a statement about the value,
+  ## They never stack. One marker is a statement about the value,
   ## and saying it twice does not make it truer.
   result = 0.0
-  if bVectors or allowMarker in line:
+  if bVectors or allowMarker in line or
+      (sampleFile(path) and madeOfWords(splitAssignment(line).value)):
     result = markerRelief
 
 proc scanLine*(line, path, commit: string, n: int,
@@ -471,7 +482,7 @@ proc scanLine*(line, path, commit: string, n: int,
     got: tuple[score: float, entropy: float, reasons: seq[string]] = default(tuple[score: float, entropy: float, reasons: seq[string]])
     who: tuple[hit: bool, who: string] = default(tuple[hit: bool, who: string])
     mail: string = ""
-    relief: float = reliefOf(line, bVectors)
+    relief: float = reliefOf(line, path, bVectors)
   if line.len > 4000:
     return
   # A line that is only a comment is left alone. Documentation is
@@ -502,7 +513,7 @@ proc scanLine*(line, path, commit: string, n: int,
       line: n, length: who.who.len, score: 0.8 - relief, entropy: 0.0,
       inHistory: commit.len > 0))
   mail = looksLikeEmail(line)
-  if mail.len > 0 and 0.7 - relief >= secretFloor:
+  if mail.len > 0 and not reservedMail(mail) and 0.7 - relief >= secretFloor:
     S.add(SecretFind(kind: "email", name: "email", preview: maskOf(mail),
       path: path, commit: commit,
       reasons: @["an email address written into the source"],
