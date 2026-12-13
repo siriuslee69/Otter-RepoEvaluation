@@ -20,7 +20,7 @@ suite "neighbours":
     put(root / "Lib/src/lib.nim", "proc openIt*() = discard\n")
     put(root / "App/.gitmodules", "url = https://example.org/x/Lib\n")
     put(root / "App/src/app.nim", "# closeIt is not called\nopenIt()\n")
-    put(root / "App2/config.nims", "switch(\"path\", thisDir() & \"/../Lib/src\")\n")
+    put(root / "App2/config.nims", "joinPath(root, \"submodules\", \"Lib\")\n")
     put(root / "Other/src/other.nim", "closeIt()\n")
     check usersOf(root / "Lib").len == 2
     used = namesUsedBeside(root / "Lib", ["openit", "closeit"].toHashSet())

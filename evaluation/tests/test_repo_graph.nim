@@ -436,10 +436,10 @@ proc start*(): string =
   # {.testKind: tkRegression, covers: "passedNames", pins: "every command of a command table was reported as unused".}
   test "a routine kept in a table or a variable is used":
     var
-      known: HashSet[string] = ["cmdinfo", "cmdlist", "serveone", "idle"].toHashSet()
+      known: HashSet[string] = ["cmdinfo", "cmdlist", "serveone", "idle", "usual"].toHashSet()
       got: seq[string] = passedNames(@["    Command(name: \"info\", run: cmdInfo),",
-        "  steps = [cmdList, other]", "  handler = serveOne", "proc idle() ="], known)
-    check got == @["cmdInfo", "cmdList", "serveOne"]
+        "  steps = [cmdList, other]", "  handler = serveOne", "proc idle() =", "    p: Params = usual()): bool ="], known)
+    check got == @["cmdInfo", "cmdList", "serveOne", "usual"]
 
 suite "otter test walk: what a test really reaches":
   # {.testKind: tkRegression, pins: "calls resolved to a forward declaration, so the routine itself read as untested".}

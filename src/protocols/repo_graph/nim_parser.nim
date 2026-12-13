@@ -1347,7 +1347,8 @@ proc addPassedNames(s: string, known: HashSet[string], prevEnd: char,
     if before == ' ':
       before = prevEnd
     if before in {'(', ',', '[', ':', '='} and
-        edgeAfter(s, stop) in {',', ')', ']', ' '} and
+        (edgeAfter(s, stop) in {',', ')', ']', ' '} or
+          (before == '=' and edgeAfter(s, stop) == '(')) and
         (known.len == 0 or name.toLowerAscii() in known) and name notin R:
       R.add(name)
     i = stop

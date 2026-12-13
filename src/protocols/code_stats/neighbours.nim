@@ -35,7 +35,7 @@ proc usersOf*(dir: string): seq[string] {.role: dataFetcher, input: thirdParty,
     text = ""
     for file in wirings:
       text.add(readLinesSafe(path / file).join("\n") & "\n")
-    if ("/" & name) in text:
+    if ("/" & name) in text or ("\"" & name & "\"") in text:
       result.add(path)
 
 proc addWords(lines: seq[string], wanted: HashSet[string], S: var HashSet[string]) {.
