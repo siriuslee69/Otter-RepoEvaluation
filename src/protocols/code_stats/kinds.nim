@@ -141,10 +141,12 @@ const
   minScore*: int = 60
     ## A pair below this is not joined into a group.
   minGroupScore*: int = 55
-    ## A group is shown when the mean of its pairs reaches this. A generic
-    ## group (core + one varying field) needs only this: its shape alone is
-    ## strong evidence. A joined group is held together by pairs at
-    ## `minScore`; a long chain of them can still average below this.
+    ## A generic group (core + one varying field) is shown from here on: its
+    ## shape alone is strong evidence.
+  minJoinedScore*: int = 70
+    ## Any other group is shown from here on. Under it the types share a host
+    ## and a port, or a name and a time; one type with a kind would be more to
+    ## read than the two were.
   minArrayFields*: int = 3
     ## Fields of one type named after kinds before array[Enum, T] is said.
   prefixUses*: int = 5
@@ -946,7 +948,8 @@ proc joinedGroups(V: seq[TypeView], used: HashSet[int],
     if core.len * 2 < min(members[0].pairs.len, members[^1].pairs.len) and
         shp notin ["same", "renamed"]:
       continue
-    if weakGroup(members, core, shp):
+    if weakGroup(members, core, shp) or
+        (shp != "view" and meanScore(members).total < minJoinedScore):
       continue
     result.add(groupOf(members, shp, meanScore(members), @[]))
 
