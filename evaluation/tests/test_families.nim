@@ -116,3 +116,10 @@ suite "families: what is not a family":
   test "setters and pass-throughs side by side are not a family":
     var r = familiesFor("setters_shape")
     check r.total == 0
+
+  # {.testKind: tkRegression, covers: "siblingNames", pins: "the verbs of a module reported as one routine (Nebel nebel_boxes, 2026-12-13)".}
+  test "siblings carry a family name, the verbs of a module do not":
+    check siblingNames("loginReply", "registerReply")
+    check siblingNames("stepSwarm", "stepGenetic")
+    check not siblingNames("create", "watch")
+    check not siblingNames("ameKdfBytes", "ameMacTag")

@@ -47,15 +47,18 @@ suite "answer shapes":
       "proc a(): tuple[ok: bool, link: int, err: string] = discard\n" &
       "proc b(): tuple[ok: bool, err: string] = discard\n" &
       "# proc c(): tuple[ok: bool, x: int, err: string]\n" &
-      "proc d(): tuple[\n    ok: bool,\n    a, b: seq[(int, int)],\n    err: string] = discard\n")
+      "proc d(): tuple[\n    ok: bool,\n    a, b: seq[(int, int)],\n    err: string] = discard\n" &
+      "proc e(): tuple[ok: bool, a, b: seq[(int, int)], err: string] = discard\n" &
+      "proc f(): tuple[ok: bool, only: int, once: int, err: string] = discard\n" &
+      "type\n  S* = object\n    ok*: bool\n    hello*: int\n    rest*: int\n    err*: string\n")
     r = answerShapesOf(dir, @[p], scanTypeDecls(dir, @[p]))
-    check r.inline == 2
+    check r.inline == 3
     check r.declared == 1
     check r.sites[0].remedy == "Answer[int]"
     check r.sites[0].line == 5
-    check "Answer[O]" in r.sites[1].remedy
+    check "one name for it" in r.sites[1].remedy
     check r.sites[1].values.len == 2
-    check "(ok, err) pair" in r.sites[2].remedy
+    check "(ok, err) pair" in r.sites[3].remedy
     removeDir(dir)
 
 suite "kinds across repositories":

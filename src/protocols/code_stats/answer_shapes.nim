@@ -22,8 +22,10 @@
 ##   none                       an object          the (ok, err) pair
 ##   none                       an inline tuple    nothing: that IS the pair
 ##   one, `x: T`                anywhere           Answer[T]
-##   two or more                anywhere           Answer[O], O an object
-##                                                   holding those fields
+##   two or more                handed back by 2   ONE name for the shape
+##                              or more routines
+##   two or more                anywhere else      nothing: wrapping them would
+##                                                   add a type and save none
 ##
 ## Not reported: `Answer` itself, and types with the role `decision`
 ## (a Step carries `err` beside what to send; it is no answer).
@@ -43,6 +45,8 @@ type
     line*: int
     where*: string
     values*: seq[string]
+    handsBack: bool
+      ## written as the return type of a routine, not as a variable
     remedy*: string
 
   AnswerReport* {.role: truthState, tag: "stats".} = object
@@ -56,7 +60,7 @@ type
     error*: string
 
 const
-  answerSitesShown*: int = 12
+  answerSitesShown*: int = 40
     ## Sites printed in the text report; the JSON holds all of them.
   answerFilesShown*: int = 10
     ## Files printed in the text report, most sites first.
@@ -131,7 +135,8 @@ proc remedyFor(values: seq[string], inline: bool): string {.role: helper,
   if values.len == 1:
     return "Answer[" & values[0][values[0].find(':') + 2 .. ^1] & "]"
   if values.len >= 2:
-    return "Answer[O], O an object holding " & values.join(", ")
+    return "one name for it: type X = tuple[ok: bool, " & values.join(", ") &
+      ", err: string]"
 
 proc closingBracket(s: string, open: int): int {.role: parser,
     tag: "stats".} =
@@ -181,6 +186,27 @@ proc withoutComments(s: string): string {.role: sanitizer, tag: "stats".} =
       comment = true
       result[i] = ' '
 
+proc isReturnType(s: string, at: int): bool {.role: parser, tag: "stats".} =
+  ## s: a text. at: where a `tuple[` starts. True for `proc f(...): tuple[`.
+  var
+    i: int = at - 1
+  while i >= 0 and s[i] in {' ', '\n', ':'}:
+    i = i - 1
+  result = i >= 0 and s[i] == ')'
+
+proc worthSaying(A: seq[AnswerSite]): seq[AnswerSite] {.role: parser,
+    tag: "stats".} =
+  ## A: every hand-made answer. Those with one value or none, and of the larger ones
+  ## those that two or more routines hand back in the same shape.
+  var
+    count: CountTable[string] = initCountTable[string]()
+  for s in A:
+    if s.handsBack and s.values.len >= 2:
+      count.inc(s.values.join(", "))
+  for s in A:
+    if s.values.len < 2 or (s.handsBack and count[s.values.join(", ")] >= 2):
+      result.add(s)
+
 proc inlineSites(text, rel: string): seq[AnswerSite] {.role: parser,
     tag: "stats".} =
   ## text: one file, comments blanked. rel: its path for the report.
@@ -198,6 +224,7 @@ proc inlineSites(text, rel: string): seq[AnswerSite] {.role: parser,
     if got.isAnswer and got.values.len > 0:
       result.add(AnswerSite(path: rel, line: lineAt(text, at),
         where: "inline", values: got.values,
+        handsBack: isReturnType(text, at),
         remedy: remedyFor(got.values, true)))
     at = text.find("tuple[", close)
 
@@ -239,8 +266,9 @@ proc answerShapesOf*(rootDir: string, files: seq[string],
       rel = rel[root.len .. ^1].strip(chars = {'/'}, trailing = false)
     result.sites.add(inlineSites(withoutComments(
       readLinesSafe(path).join("\n")), rel))
+  result.sites = worthSaying(result.sites)
   result.inline = result.sites.len
-  result.sites.add(declaredSites(S))
+  result.sites.add(worthSaying(declaredSites(S)))
   result.declared = result.sites.len - result.inline
   result.total = result.sites.len
   for s in result.sites:

@@ -74,14 +74,21 @@
 ##                        term that is sometimes absent
 ##   many                 not a family; they only look alike
 ##
+## Siblings also carry a family NAME: the same words at one end, one place
+## that differs. `settingsReply, registerReply, loginReply` do;
+## `create, get, take, watch` do not -- those are the verbs of a module,
+## alike in shape because each fills in one request, and one routine in
+## their place would be harder to call, not easier.
+##
 ## Only routines on the SAME level are compared - same module, same
 ## kind of declaration. A helper and the thing that calls it are not
 ## siblings however alike they look, and collapsing across levels
 ## produces advice nobody can act on.
 
-import std/[algorithm, sets, strutils, tables]
+import std/[algorithm, sequtils, sets, strutils, tables]
 
 import ./shape
+import ./word_kin
 import ../repo_graph/types as graphTypes
 import runePragmas
 
@@ -106,6 +113,10 @@ const
     ## assignment. Three of them side by side are three names for three
     ## fields, not one routine with a knob (setRelayBudget,
     ## setRestrictionAnswerMs, setRelayGroupClaimers in Bifrost).
+  minSaved*: int = 8
+    ## Lines that must be left over once the one routine is written. Under
+    ## that, the enum, the case and the changed callers cost more than the
+    ## copies did (takeU8, takeU16, takeU32: five lines each).
   familiesShown*: int = 20
 
 type
@@ -385,6 +396,38 @@ proc tooSmall(s: FunctionShape): bool {.role: parser, inline, tag: "stats".} =
   ## under `minLines` lines, or under `minSteps` body lines.
   result = s.lines < minLines or s.skeleton.len < minSteps
 
+proc sharedEnds(A, B: seq[string]): tuple[front, back: int] {.role: math,
+    tag: "stats".} =
+  ## A/B: two names, cut into words. How many words they share at the start
+  ## and, not counted twice, at the end.
+  var
+    n: int = min(A.len, B.len)
+  result = (0, 0)
+  while result.front < n and A[result.front] == B[result.front]:
+    result.front = result.front + 1
+  while result.back < n - result.front and
+      A[A.len - 1 - result.back] == B[B.len - 1 - result.back]:
+    result.back = result.back + 1
+
+proc siblingNames*(a, b: string): bool {.role: parser, tag: "stats".} =
+  ## a/b: two routine names. True when they end in the same word, or when at
+  ## least half of the longer one is the same start:
+  ##   loginReply / registerReply     yes, both a Reply
+  ##   stepSwarm / stepGenetic        yes, both a step
+  ##   ameKdfBytes / ameMacTag        no, `ame` is the module's own prefix
+  var
+    A: seq[string] = nameWords(a)
+    B: seq[string] = nameWords(b)
+    ends: tuple[front, back: int] = sharedEnds(A, B)
+  result = ends.back > 0 or ends.front * 2 >= max(A.len, B.len)
+
+proc collapsedSize(biggest, members, axes: int): int {.role: math,
+    tag: "stats".} =
+  ## biggest: lines of the longest member. members: how many. axes: the places
+  ## they differ in. One body, and for each member a line in the enum and one
+  ## in a case for every place that differs.
+  result = biggest + members * (1 + axes)
+
 proc familyIn(A: seq[FunctionShape], level: string): seq[RoutineFamily]
     {.role: truthBuilder, tag: "stats".} =
   ## A: every routine on one level   level: what to call it.
@@ -412,7 +455,8 @@ proc familyIn(A: seq[FunctionShape], level: string): seq[RoutineFamily]
     total = 0.0
     j = 0
     while j < A.len:
-      if j == i or A[j].id in taken or tooSmall(A[j]):
+      if j == i or A[j].id in taken or tooSmall(A[j]) or
+          not siblingNames(A[i].name, A[j].name):
         j = j + 1
         continue
       agree = skeletonAgreement(A[i].skeleton, A[j].skeleton)
@@ -442,7 +486,7 @@ proc familyIn(A: seq[FunctionShape], level: string): seq[RoutineFamily]
       fam.totalLines = fam.totalLines + row.lines
       if row.lines > biggest:
         biggest = row.lines
-    fam.collapsedLines = biggest + group.len
+    fam.collapsedLines = collapsedSize(biggest, group.len, axes.len)
     fam.remedy = remedyFor(fam.axis, group.len)
     fam.score = scoreOf(group.len, fam.agreement, fam.varyingDims)
     result.add(fam)
@@ -503,7 +547,7 @@ proc familyFromNames(byName: Table[string, FunctionShape],
     result.fam.totalLines = result.fam.totalLines + row.lines
     if row.lines > biggest:
       biggest = row.lines
-  result.fam.collapsedLines = biggest + group.len
+  result.fam.collapsedLines = collapsedSize(biggest, group.len, axes.len)
   result.fam.remedy = remedyFor(result.fam.axis, group.len)
   # A dispatch is harder evidence than a shared folder, so the group is
   # worth more than its shape alone would say.
@@ -551,6 +595,7 @@ proc familiesOf*(A: seq[FunctionShape],
       if row.name notin claimed:
         fresh.add(row)
     found.add(familyIn(fresh, name))
+  found = found.filterIt(it.totalLines - it.collapsedLines >= minSaved)
   found.sort(byScore)
   result.total = found.len
   for fam in found:
