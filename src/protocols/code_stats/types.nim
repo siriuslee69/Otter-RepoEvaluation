@@ -244,6 +244,8 @@ type
     unusedCount*: int
     unused*: seq[string]
     roles*: seq[NameCount]
+    roleless*: seq[string]
+      ## "path:line name" of each routine that declares no role
     langStats*: seq[LangStat]
     gitignore*: GitignoreStat
     inputDetails*: seq[InputFuncInfo]

@@ -127,6 +127,14 @@ proc rolesOf*(A: seq[FunctionInfo]): seq[NameCount] {.role: truthBuilder,
       name = "undeclared"
     addCount(result, name)
 
+proc rolelessOf*(A: seq[FunctionInfo], root: string): seq[string] {.
+    role: parser, tag: "stats".} =
+  ## A: every routine outside the tests. root: cut off the front of each path.
+  ## Where the routines without a role are, so they can be given one.
+  for row in A:
+    if declaredRoleOf(row).len == 0:
+      result.add(row.sourcePath.replace(root, "").strip(trailing = false,
+        chars = {'/'}) & ":" & $row.lineStart & " " & row.name)
 
 proc unusedOf*(A: seq[FunctionInfo], edges: seq[CallEdge], w: CoverWalk,
     pragmas: HashSet[string]): seq[string] {.role: truthBuilder,
@@ -340,6 +348,7 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     result.nest = nestOf(parts.src, marks)
     result.tests = coverageOf(parts.src, tests, walk)
     result.roles = rolesOf(parts.src)
+    result.roleless = rolelessOf(parts.src, normDir)
     result.unused = unusedOf(parts.src, graph.edges, walk, keys)
     inputScan = scanInputDetailsAndSanitizers(rootDir, allSourceFiles, parts.src)
     result.unusedImports = scanUnusedImports(rootDir, allSourceFiles)

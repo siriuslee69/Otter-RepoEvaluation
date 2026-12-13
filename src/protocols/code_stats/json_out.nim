@@ -492,6 +492,7 @@ proc statsJson*(S: ProjectStats): JsonNode {.role: dataWriter,
     "mathFunctions": S.mathFunctions, "helperFunctions": S.helperFunctions,
     "unusedCount": S.unusedCount, "unused": S.unused,
     "roles": countsJson(S.roles),
+    "roleless": %S.roleless,
     "langStats": langStats,
     "gitignore": {
       "ignoredFiles": S.gitignore.ignoredFiles,

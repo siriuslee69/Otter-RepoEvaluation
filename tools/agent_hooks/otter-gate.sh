@@ -169,15 +169,18 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
   + (if nz(.unusedFuncs.leftoverCount + .unusedFuncs.publicCount) then
       ["DEAD CODE — \(.unusedFuncs.leftoverCount) leftover (\(.unusedFuncs.leftoverLines) lines), \(.unusedFuncs.publicCount) unused public.",
        "  Rule: no backwards-compatibility shims or dead API. Delete it."]
-      + ([.unusedFuncs.items[]? | select(.kind == "leftover")
-          | "  \(.path):\(.line)  \(.name)  \(.lines) lines"] | top(8))
+      + ([.unusedFuncs.items[]? | select(.kind != "prepared")
+          | "  \(.path):\(.line)  \(.name)  \(.kind), \(.lines) lines"] | top(8))
      else [] end)
   + (if nz([.roles[]? | select(.name == "undeclared") | .count] | first) then
       ["ROLES — \([.roles[]? | select(.name == "undeclared") | .count] | first) routine(s) declare no role pragma.",
        "  Rule: functions need a role pragma. Otter counts missing roles as undeclared."]
+      + ([.roleless[]? | "  \(.)"] | top(10))
      else [] end)
   + (if nz(.config.deadCount + .config.unsetCount) then
       ["CONFIG — \(.config.deadCount) dead and \(.config.unsetCount) never-set field(s) on configurator types."]
+      + ([.config.fields[]? | select(.verdict == "does nothing" or .verdict == "untouched" or .verdict == "never set")
+          | "  \(.path):\(.line)  \(.typeName).\(.name)  \(.verdict)"] | top(10))
      else [] end)
   + (if nz([.files[]? | select(.health == "poor" or .health == "critical")] | length) then
       ["OVERSIZED FILES — split these; the routines are long even without their comments:"]
