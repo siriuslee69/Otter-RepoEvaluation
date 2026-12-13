@@ -54,6 +54,8 @@ else:
   import "../../../../Fylgia-Utils/src/protocols/math/vector_space"
 
 const
+  settingsRole: string = "role:configurator"
+    ## The pragma tag of a routine that picks values.
   shapeDims*: array[13, string] = [
     "length", "inputs", "set up vars", "constants", "loops",
     "loop depth", "forks", "calls", "literals", "assignments",
@@ -123,6 +125,8 @@ type
     inputKind*: int
     exported*: bool
     isTest*: bool
+    isSettings*: bool
+      ## role configurator: it picks values, one assignment per setting
 
   DuplicatePair* {.role: preparedData, tag: "stats".} = object
     ## Two routines that look like the same routine twice.
@@ -349,7 +353,8 @@ proc shapeOf*(f: FunctionInfo, root: string): FunctionShape
     params: f.params.len, initVars: 0, consts: 0, loops: 0, loopDepth: 0,
     branches: 0, calls: 0, literals: 0, assigns: 0, returns: 0,
     retKind: returnKind(f.returnType), inputKind: inputKindOf(f.sockets),
-    exported: f.isExported, isTest: false)
+    exported: f.isExported, isTest: false,
+    isSettings: settingsRole in f.pragmaTags)
   if result.lines < 1:
     result.lines = 1
   for row in f.bodyLines:

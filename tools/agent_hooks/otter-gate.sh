@@ -182,9 +182,9 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
       + ([.config.fields[]? | select(.verdict == "does nothing" or .verdict == "untouched" or .verdict == "never set")
           | "  \(.path):\(.line)  \(.typeName).\(.name)  \(.verdict)"] | top(10))
      else [] end)
-  + (if nz([.files[]? | select(.health == "poor" or .health == "critical")] | length) then
-      ["OVERSIZED FILES — split these; the routines are long even without their comments:"]
-      + ([.files[]? | select(.health == "poor" or .health == "critical")
+  + (if nz([.files[]? | select((.health == "poor" or .health == "critical") and .codeLines >= 150)] | length) then
+      ["OVERSIZED FILES — 150 code lines or more, and the routines are long even without their comments. Cut the longest ones:"]
+      + ([.files[]? | select((.health == "poor" or .health == "critical") and .codeLines >= 150)
           | "  \(.path)  \(.codeLines) code lines (+\(.commentLines) comment), \(.functions) routines, avg \(.avgCodeLines | floor) code lines, deepest \(.deepest)"] | top(6))
      else [] end)
   + (if nz([.files[]? | select((.health == "ok" or .health == "alright") and (.healthWithComments == "poor" or .healthWithComments == "critical"))] | length) then

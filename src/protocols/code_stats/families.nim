@@ -394,7 +394,9 @@ proc levelOf(s: FunctionShape): string {.role: parser,
 proc tooSmall(s: FunctionShape): bool {.role: parser, inline, tag: "stats".} =
   ## s: one routine. True when it is too short to be a family member:
   ## under `minLines` lines, or under `minSteps` body lines.
-  result = s.lines < minLines or s.skeleton.len < minSteps
+  ## Or when it picks settings: one assignment each, with its reason. Seven
+  ## presets side by side are a list already; a table would lose the reasons.
+  result = s.lines < minLines or s.skeleton.len < minSteps or s.isSettings
 
 proc sharedEnds(A, B: seq[string]): tuple[front, back: int] {.role: math,
     tag: "stats".} =

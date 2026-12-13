@@ -454,7 +454,7 @@ suite "otter test walk: what a test really reaches":
     createDir(joinPath(root, "evaluation", "tests"))
     writeFile(joinPath(root, "sample.nimble"), "srcDir = \"src\"\n")
     writeFile(joinPath(root, "src", "fwd.nim"), """
-proc parseNode*(n: int): int
+proc parseNode*(n: int): int {.role: parser.}
 
 proc parseList*(n: int): int =
   result = parseNode(n) + 1
@@ -472,6 +472,8 @@ suite "fwd":
     s = analyzeProject(root)
     check s.error.len == 0
     check s.tests.untested.len == 0
+    # the role is said at the declaration; only parseList says none
+    check s.roleless.len == 1 and "parseList" in s.roleless[0]
     removeDir(root)
 
   # {.testKind: tkRegression, pins: "a routine a test reached only through a thread or a callback read as untested".}

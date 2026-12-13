@@ -67,16 +67,26 @@ proc dropForwardDeclarations(A: seq[FunctionInfo]): seq[FunctionInfo] {.
   ##
   ## Kept, calls resolved to the first one, so the real routine was never
   ## reached by any test and read as untested. A body-less routine goes
-  ## when its module defines one with a body under the same name.
+  ## when its module defines one with a body under the same name. Its pragmas
+  ## go over to that one: Nim wants them said once, where the name comes first.
   var
+    said: Table[string, seq[string]] = initTable[string, seq[string]]()
     bodied: HashSet[string] = initHashSet[string]()
+    key: string = ""
   for f in A:
+    key = f.modulePath & "::" & f.name
     if hasBody(f):
-      bodied.incl(f.modulePath & "::" & f.name)
+      bodied.incl(key)
+    elif f.pragmaTags.len > 0:
+      said[key] = f.pragmaTags
   result = @[]
   for f in A:
-    if hasBody(f) or (f.modulePath & "::" & f.name) notin bodied:
-      result.add(f)
+    key = f.modulePath & "::" & f.name
+    if not hasBody(f) and key in bodied:
+      continue
+    result.add(f)
+    if f.pragmaTags.len == 0:
+      result[^1].pragmaTags = said.getOrDefault(key)
 
 proc parseTree*(rootDir: string, files: seq[string]): seq[FunctionInfo]
     {.role: parser, tag: "stats".} =
