@@ -110,6 +110,27 @@ proc loadBad(p: string): string {.role: sanitizer.} =
     return ""
   result = readFile(p)
 
+proc validName(s: string): bool {.role: parser.} =
+  result = s.len > 0 and '/' notin s
+
+proc validTrimmed(s: string): bool {.role: parser.} =
+  result = s.strip().len > 0
+
+proc plainCheck(n: string): bool {.role: sanitizer.} =
+  if not validName(n):
+    return false
+  result = hasKey(n)
+
+proc bentCheck(n: string): bool {.role: sanitizer.} =
+  if not validTrimmed(n):
+    return false
+  result = hasKey(n)
+
+proc checkedTwice(n: string): int {.role: sanitizer.} =
+  if not validName(n):
+    return -1
+  result = decodeBody(n)
+
 proc twoParsers(s: string): int {.role: parser.} =
   var
     h: int = parseHeader(s)
@@ -192,9 +213,9 @@ suite "door findings":
     check flaggedBy(r, dkOpenDoor) == toHashSet(["addRow", "sneak"])
     check r.dooredTypes == @["Slots"]
 
-  # {.testKind: tkUnit, covers: "checkReread".}
+  # {.testKind: tkUnit, covers: "checkReread|plainChecks|readsFormat".}
   test "RE-READ: a text checked and then used as it was; two readers of one buffer are not it":
-    check flaggedBy(r, dkReread) == toHashSet(["loadBad"])
+    check flaggedBy(r, dkReread) == toHashSet(["loadBad", "bentCheck", "checkedTwice"])
 
   # {.testKind: tkUnit, covers: "checkSecret".}
   test "SECRET BRANCH: == on a tag, and a loop over a secret that returns":

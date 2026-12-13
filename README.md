@@ -1233,7 +1233,9 @@ line and the reason in words:
                          tagged `door` (only in files that import Fylgia's intake)
   RE-READ           3    a parameter that holds a text or bytes is asked about (isX, validX,
                          checkX, okX, allowedX, safeX, looksLikeX) and a later call takes the
-                         same parameter as it was
+                         same parameter as it was, AND the check judged a changed
+                         copy (strip, toLower, parse, decode ...; or it is not in this repo) or
+                         the later call takes the format apart (parse, decode, read)
   SECRET BRANCH     4    a name that reads like a secret (mac, psk, secret, password, cookie,
                          expectedTag ...) is compared with == or !=, indexed in an `if`, or
                          looped over with a break/return inside

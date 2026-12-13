@@ -89,6 +89,12 @@ const
     "seq[uint8]"]
   checkPrefixes: array[7, string] = ["is", "valid", "check", "ok", "allowed",
     "safe", "looksLike"]
+  reshapers: array[12, string] = ["strip", "toLowerAscii", "toUpperAscii", "toLower",
+    "replace", "normalizedPath", "absolutePath", "expandFilename", "normalize",
+    "unescape", "split", "multiReplace"]
+    ## A check that calls one of these judged ANOTHER text than the caller holds.
+  readerWords: array[4, string] = ["parse", "decode", "read", "unescape"]
+    ## First word of a routine that takes a text's format apart.
   quietCalls: array[35, string] = ["len", "high", "low", "echo", "debugEcho",
     "newException", "fmt", "format", "repr", "raise", "error", "fail", "err",
     "refuse", "deny", "log", "add", "addAscii", "toLowerAscii", "toUpperAscii",
@@ -461,16 +467,16 @@ proc textParams(v: View): seq[string] {.role: parser.} =
     if s.typeName in textTypes:
       result.add(s.name)
 
-proc firstCheck(v: View, name: string): int {.role: parser.} =
+proc firstCheck(v: View, name: string): tuple[line: int, call: string] {.role: parser.} =
   ## v/name: the first body line where a yes-or-no routine is asked about
-  ## `name`, or -1.
+  ## `name` and that routine; line -1 when there is none.
   var
     i: int = 0
-  result = -1
+  result = (-1, "")
   while i < v.code.len:
     for c in callsOf(v.code[i]):
       if isCheckName(c.name) and touches(c, name):
-        return i
+        return (i, c.name)
     i = i + 1
 
 proc useAfter(v: View, name: string, at: int): tuple[line: int, call: string]
@@ -487,21 +493,51 @@ proc useAfter(v: View, name: string, at: int): tuple[line: int, call: string]
         return (i, c.name)
     i = i + 1
 
-proc checkReread(v: View, R: var DoorReport) {.role: actor.} =
+proc readsFormat(name: string): bool {.role: parser.} =
+  ## name: a routine name. True when it takes the format of a text apart.
+  var
+    W: seq[string] = camelWords(name)
+  result = W.len > 0 and W[0] in readerWords
+
+proc plainChecks(A: seq[FunctionInfo]): HashSet[string] {.role: parser.} =
+  ## A: every routine. The checks that judge exactly the text they are handed:
+  ##   proc validName(s: string): bool =        <- looks at each character: plain
+  ##   proc validName(s: string): bool =
+  ##     result = s.strip().len > 0             <- judged a shorter text: not plain
+  ## A name with one overload that is not plain is not plain.
+  var
+    bent: HashSet[string] = initHashSet[string]()
+  result = initHashSet[string]()
+  for f in A:
+    if not isCheckName(f.name):
+      continue
+    result.incl(f.name)
+    for line in f.bodyLines:
+      for c in callsOf(lineCode(line)):
+        if c.name in reshapers or readsFormat(c.name):
+          bent.incl(f.name)
+  result = result - bent
+
+proc checkReread(v: View, plain: HashSet[string], R: var DoorReport) {.role: actor.} =
   ## v/R: a text that is asked about (a yes-or-no routine) and then used as it
   ## was. Two readers of different FIELDS of one buffer are not this: they are
   ## how a decoder works, and flagging them drowned the real ones.
+  ##
+  ## plain: checks that judge exactly what they are handed (`plainChecks`). After
+  ## one of them the same text may be used, unless the use takes it apart again:
+  ##   if not validName(n): return; A.hasKey(n)     <- one reading: quiet
+  ##   if not isJson(s): return; decodeBody(s)      <- two readings: reported
   var
-    at: int = -1
+    at: tuple[line: int, call: string] = (-1, "")
     use: tuple[line: int, call: string] = (-1, "")
   for name in textParams(v):
     at = firstCheck(v, name)
-    if at < 0:
+    if at.line < 0:
       continue
-    use = useAfter(v, name, at)
-    if use.line >= 0:
+    use = useAfter(v, name, at.line)
+    if use.line >= 0 and (at.call notin plain or readsFormat(use.call)):
       note(R, v, dkReread, use.line, "`" & name &
-        "` is checked at line " & $(v.base + at) & " and then given to " &
+        "` is checked at line " & $(v.base + at.line) & " and then given to " &
         use.call & " as the ORIGINAL text; parse it once and use the result")
 
 # --- secrets (SECRET BRANCH) -----------------------------------------------
@@ -726,6 +762,7 @@ proc doorReport*(g: RepoGraph, dir: string): DoorReport {.role: orchestrator.} =
     files: seq[string] = listNimFiles(dir)
     doored: HashSet[string] = dooredTypesIn(files)
     admitFiles: HashSet[string] = filesImporting(dir, files)
+    plain: HashSet[string] = plainChecks(g.functions)
     v: View = default(View)
   result = DoorReport(findings: @[], allowed: 0, dooredTypes: @[],
     routines: g.functions.len)
@@ -739,7 +776,7 @@ proc doorReport*(g: RepoGraph, dir: string): DoorReport {.role: orchestrator.} =
       continue
     checkNumbers(v, result)
     checkOpenDoor(v, doored, admitFiles, result)
-    checkReread(v, result)
+    checkReread(v, plain, result)
     checkSecret(v, result)
     checkDeadline(v, result)
 
