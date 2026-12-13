@@ -309,11 +309,31 @@ proc findTopLevelChar(s: string, target: char): int {.role: helper, tag: "graph|
   result = -1
 
 
+proc pragmaEnd(s: string, at: int): tuple[last, past: int] {.role: parser, tag: "graph|parsing".} =
+  ## s/at: text right after a `{.`. last: where the pragma's own text stops; past: the
+  ## first place behind it. Both -1 when it never closes. Nim takes `.}` and `}` alike,
+  ## and a set (`x in {1, 2}`) or a text inside may hold a `}` of its own.
+  var
+    i: int = at
+    depth: int = 0
+    quoted: bool = false
+  result = (-1, -1)
+  while i < s.len:
+    if s[i] == '"' and s[i - 1] != '\\':
+      quoted = not quoted
+    elif not quoted and s[i] == '{':
+      depth = depth + 1
+    elif not quoted and s[i] == '}' and depth > 0:
+      depth = depth - 1
+    elif not quoted and s[i] == '}':
+      return ((if i > at and s[i - 1] == '.': i - 1 else: i), i + 1)
+    i = i + 1
+
 proc stripPragmaBlocks(s: string): string {.role: helper, tag: "graph|parsing".} =
   var
     i: int = 0
     a: int = -1
-    b: int = -1
+    b: tuple[last, past: int] = (-1, -1)
   result = ""
   while i < s.len:
     a = s.find("{.", i)
@@ -321,10 +341,10 @@ proc stripPragmaBlocks(s: string): string {.role: helper, tag: "graph|parsing".}
       result.add(s[i .. ^1])
       break
     result.add(s[i ..< a])
-    b = s.find(".}", a + 2)
-    if b < 0:
+    b = pragmaEnd(s, a + 2)
+    if b.past < 0:
       break
-    i = b + 2
+    i = b.past
 
 
 proc parseReturnType(sHeader, funcName: string): string {.role: parser, tag: "graph|parsing".} =
@@ -598,19 +618,19 @@ proc parsePragmas(sHeader: string, f: var FunctionInfo) {.role: parser, tag: "gr
   var
     i: int = 0
     a: int = -1
-    b: int = -1
+    b: tuple[last, past: int] = (-1, -1)
     body: string = ""
   while true:
     a = sHeader.find("{.", i)
     if a < 0:
       break
-    b = sHeader.find(".}", a + 2)
-    if b < 0:
+    b = pragmaEnd(sHeader, a + 2)
+    if b.past < 0:
       break
-    body = sHeader[a + 2 ..< b]
+    body = sHeader[a + 2 ..< b.last]
     for token in splitTopLevel(body, ','):
       parsePragmaToken(token, f)
-    i = b + 2
+    i = b.past
 
 
 proc docDirective(t: string): string {.role: parser, tag: "graph|parsing".} =
@@ -1223,7 +1243,7 @@ proc pragmaNamesIn*(lines: seq[string]): seq[string] {.role: parser,
     stripped: seq[string] = @[]
     text: string = ""
     at: int = 0
-    close: int = 0
+    close: tuple[last, past: int] = (-1, -1)
     inside: string = ""
     name: string = ""
     k: int = 0
@@ -1237,12 +1257,12 @@ proc pragmaNamesIn*(lines: seq[string]): seq[string] {.role: parser,
       at = text.find("{.", at)
       if at < 0:
         break
-      close = text.find(".}", at + 2)
-      if close < 0:
+      close = pragmaEnd(text, at + 2)
+      if close.past < 0:
         break
-      inside = text[at + 2 ..< close]
-      at = close + 2
-      for piece in inside.split(','):
+      inside = text[at + 2 ..< close.last]
+      at = close.past
+      for piece in splitTopLevel(inside, ','):
         name = piece.strip()
         k = 0
         while k < name.len and (name[k].isAlphaNumeric() or name[k] == '_'):

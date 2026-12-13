@@ -113,6 +113,11 @@ proc gatherTests*(files: seq[string], A: seq[FunctionInfo]): seq[TestInfo]
       result.add(row)
 
 
+proc lacksRole(f: FunctionInfo): bool {.role: parser, tag: "stats".} =
+  ## f: one routine. A declaration ahead of the routine itself (`proc f(a: int): int`,
+  ## no body) lacks nothing: the role stands where the body is.
+  result = declaredRoleOf(f).len == 0 and codeLines(f.bodyLines).len > 0
+
 proc rolesOf*(A: seq[FunctionInfo]): seq[NameCount] {.role: truthBuilder,
     tag: "stats".} =
   ## A: every routine outside the tests. What each one declared itself
@@ -123,16 +128,17 @@ proc rolesOf*(A: seq[FunctionInfo]): seq[NameCount] {.role: truthBuilder,
   result = @[]
   for row in A:
     name = declaredRoleOf(row)
-    if name.len == 0:
+    if lacksRole(row):
       name = "undeclared"
-    addCount(result, name)
+    if name.len > 0:
+      addCount(result, name)
 
 proc rolelessOf*(A: seq[FunctionInfo], root: string): seq[string] {.
     role: parser, tag: "stats".} =
   ## A: every routine outside the tests. root: cut off the front of each path.
   ## Where the routines without a role are, so they can be given one.
   for row in A:
-    if declaredRoleOf(row).len == 0:
+    if lacksRole(row):
       result.add(row.sourcePath.replace(root, "").strip(trailing = false,
         chars = {'/'}) & ":" & $row.lineStart & " " & row.name)
 

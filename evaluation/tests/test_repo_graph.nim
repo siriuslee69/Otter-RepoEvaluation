@@ -428,6 +428,11 @@ proc start*(): string =
         "    checkBuilt)"], known)
     check "checkBuilt" in got
 
+  # {.testKind: tkRegression, covers: "pragmaEnd|pragmaNamesIn", pins: "130 routines with a role reported as having none".}
+  test "a pragma closes with or without the dot":
+    check pragmaNamesIn(@["proc a() {.role: parser, tag: \"x}y\"} =", "proc b() {.keeps: c in {1, 2}.} ="]) ==
+      @["role", "tag", "keeps"]
+
   # {.testKind: tkRegression, covers: "passedNames", pins: "every command of a command table was reported as unused".}
   test "a routine kept in a table or a variable is used":
     var
