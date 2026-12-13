@@ -121,7 +121,7 @@ An item that is done is removed here and named in PROGRESS.md.
   needs: nobody
   plan: two greps in ui-hints.sh first (MAYBE lines), promoted to flush-check findings once the Atlas apps pass; Atlas-Taskbar and Atlas-Explorer still read back through their own captures (TODOs in those repos).
 
-- [ ] `fix answers` rewrites inline (ok, X, err) tuples only; declared result objects (`FooResult = object ok, x, err`) are left: 43 in Bifrost, 11 in Geist, 9 in Nebel.
+- [ ] `fix answers` rewrites inline (ok, X, err) tuples only; declared result objects (`FooResult = object ok, x, err`) are left. Bifrost and Geist were done by hand (2026-12-13), Nebel and the apps are not.
   why: ANSWER SHAPES keeps listing them, and an agent then rewrites them by hand.
   start: otter-repo-graph kinds <repo> | grep "type "
   done when: `fix answers` turns such an object into `Foo* = Answer[T]` (or replaces Foo by Answer[T] everywhere), renames the `x:` label in every `Foo(...)` constructor to `value:`, and the compiler loop fixes the readers; Geist's KeyResult and UserResult pass through it with its tests green.

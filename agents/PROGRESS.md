@@ -1,6 +1,26 @@
 # Progress
 
-Commit Message: fix answers and fix decls: Otter answers its own mechanical findings
+Commit Message: fix answers replaces an Answer form that stands already; old commits are a hint, not a finding
+
+## 2026-12-13 Fewer wrong findings, found while Bifrost and Geist were worked to an empty list
+
+```text
+  section         what changed
+  --------------  -----------------------------------------------------------------
+  ROLES           a role at the forward declaration counts; roleless routines are named
+  CONFIG          reads by neighbour repos and test blocks count; `# otter: field keep`
+  STATE           a field read in a `test "..."` block is read
+  DEAD CODE       default values, tables, quoted wirings and neighbours count as use
+  OVERSIZED       150 lines of code or more
+  FAMILIES        settings types are no family; only what gets smaller
+  KINDS           joined groups from 70 points on
+  RE-READ         only when both readers read the text differently
+  SECRETS         values only old commits hold are a HINT line of the gate
+  fix answers     a second pass wrote `Answer[T]Answer[T](..)` in five Nebel files: the
+                    form that stands is now replaced (constructorStart, 2 tests)
+```
+
+Checked: `nimble test` exit 0. Bifrost and Geist print no finding but unpushed pins.
 
 ## 2026-12-08 fix answers, fix decls (the plan, then what was built)
 

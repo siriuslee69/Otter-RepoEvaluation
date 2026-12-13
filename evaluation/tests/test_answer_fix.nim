@@ -230,3 +230,16 @@ proc links(): Timed =
     check "return (false, 5'i64, \"x\")" in got
     check "dir = answer[seq[int]](@[1])" in got
     check "dir: Answer[seq[int]] = default(Answer[seq[int]])" in got
+
+  # {.testKind: tkRegression, covers: "constructorStart", pins: "a second pass wrote Answer[T]Answer[T](..)".}
+  test "an Answer form that stands already is replaced, not written twice":
+    check constructorsOn("  result = Answer[seq[byte]](ok: a.ok, value: x(b), err: a.err)\n",
+      1, 12, "seq[uint8]", "").text ==
+      "  result = Answer[seq[uint8]](ok: a.ok, value: x(b), err: a.err)\n"
+
+  # {.testKind: tkEdgeCase, covers: "constructorStart".}
+  test "a call with three values is no constructor":
+    check not constructorsOn("  result = pick(true, x, \"\")\n", 1, 12,
+      "string", "").ok
+    check not constructorsOn("  result = Row[int](ok: true, value: x, err: \"\")\n",
+      1, 12, "string", "").ok

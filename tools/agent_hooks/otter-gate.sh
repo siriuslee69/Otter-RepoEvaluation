@@ -96,9 +96,9 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
     "Fix what is listed here before moving on; each item maps to a rule in CONVENTIONS.md.",
     ""
   ]
-  + (if nz(.secrets.total) then
-      ["SECRETS — \(.secrets.total) candidate(s). Remove or move behind config:"]
-      + ([.secrets.items[]? | "  \(.path):\(.line)  \(.kind)  \(.preview)"] | top(8))
+  + (if nz(.secrets.total - .secrets.historyCount) then
+      ["SECRETS — \(.secrets.total - .secrets.historyCount) candidate(s). Remove or move behind config:"]
+      + ([.secrets.items[]? | select(.inHistory | not) | "  \(.path):\(.line)  \(.kind)  \(.preview)"] | top(8))
      else [] end)
   + (if nz(.layout.total) then
       ["LAYOUT — \(.layout.total) place(s) where the order of a file is not helping (\(.layout.cuts) file(s) with a seam in them, \(.layout.scattered) group(s) sitting apart).",
@@ -186,6 +186,10 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
       ["OVERSIZED FILES — 150 code lines or more, and the routines are long even without their comments. Cut the longest ones:"]
       + ([.files[]? | select((.health == "poor" or .health == "critical") and .codeLines >= 150)
           | "  \(.path)  \(.codeLines) code lines (+\(.commentLines) comment), \(.functions) routines, avg \(.avgCodeLines | floor) code lines, deepest \(.deepest)"] | top(6))
+     else [] end)
+  + (if nz(.secrets.historyCount) then
+      ["HINT (not a fault) — \(.secrets.historyCount) candidate(s) only old commits still hold; the files are clean. No edit removes them: if one was a real key, make a new key."]
+      + ([.secrets.items[]? | select(.inHistory) | "  \(.path):\(.line)  \(.kind)  \(.preview)  in \(.commit[0:7])"] | top(4))
      else [] end)
   + (if nz([.files[]? | select((.health == "ok" or .health == "alright") and (.healthWithComments == "poor" or .healthWithComments == "critical"))] | length) then
       ["HINT (not a fault) — big only because of the docs; the code itself reads fine:"]

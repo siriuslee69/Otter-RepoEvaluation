@@ -363,6 +363,28 @@ proc constructorText*(sh: AnswerShape, okText, valueText,
 
 # ------------------------------------------------- edits in one region
 
+proc constructorStart(m: string, open: int): int {.role: parser, tag: "fix".} =
+  ## m/open: a masked file and a `(`. Where the constructor it belongs to
+  ## begins: the bracket itself, or the `Answer[T]` already written in front
+  ## of it, so a second pass replaces the form instead of writing it twice.
+  ## -1 when another name stands there: a call, or an object of its own.
+  var
+    i: int = open - 1
+    depth: int = 0
+  if i < 0 or m[i] notin identChars + {']'}:
+    return open
+  if m[i] != ']':
+    return -1
+  while i >= 0 and (depth > 0 or m[i] == ']'):
+    if m[i] == ']':
+      depth = depth + 1
+    if m[i] == '[':
+      depth = depth - 1
+    i = i - 1
+  result = -1
+  if i >= 5 and m[i - 5 .. i] == "Answer":
+    result = i - 5
+
 proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
     positional: bool, trusted: bool = false): tuple[ok: bool, edit: FixEdit] {.
     role: parser,
@@ -374,8 +396,9 @@ proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
     got: Table[string, string] = initTable[string, string]()
     part: string = ""
     colon: int = 0
+    first: int = constructorStart(m, open)
   result = (ok: false, edit: FixEdit())
-  if P.len != 3:
+  if P.len != 3 or first < 0:
     return
   for (a, b) in P:
     part = text[a ..< b]
@@ -384,7 +407,7 @@ proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
       break
     got[part[0 ..< colon].strip()] = part[colon + 1 .. ^1]
   if got.len == 3 and "ok" in got and "err" in got and sh.field in got:
-    return (ok: true, edit: FixEdit(first: open, last: close + 1,
+    return (ok: true, edit: FixEdit(first: first, last: close + 1,
       by: constructorText(sh, got["ok"], got[sh.field], got["err"])))
   if not positional or got.len > 0:
     return
@@ -392,7 +415,7 @@ proc constructorEdit(text, m: string, open, close: int, sh: AnswerShape,
     got[n] = text[P[i][0] ..< P[i][1]]
   if not trusted and got["ok"].strip() notin ["true", "false"]:
     return
-  result = (ok: true, edit: FixEdit(first: open, last: close + 1,
+  result = (ok: true, edit: FixEdit(first: first, last: close + 1,
     by: constructorText(sh, got["ok"], got[sh.field], got["err"])))
 
 proc afterReturn(m: string, open: int, holder: string): bool {.role: parser,
