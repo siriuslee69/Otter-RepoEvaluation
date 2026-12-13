@@ -11,6 +11,7 @@ import std/[os, sets, strutils, unittest]
 
 import ../../src/protocols/repo_graph
 import ../../src/protocols/code_stats/state_writes
+import ../../src/protocols/code_stats/test_scan
 import runePragmas
 
 proc sampleGraph(): RepoGraph {.testKind: tkUnit, covers: "stateWritesOf".} =
@@ -172,3 +173,39 @@ suite "state writes: reads that do not start from a name":
       recvs = ["tasks"].toHashSet()
     check fieldUses("hashes[i] = tasks[i].hash", recvs, "hash").reads == 1
     check fieldUses("x = tasks[idx[j]].hash", recvs, "hash").reads == 1
+
+suite "state writes: a test stands in for the caller":
+
+  # {.testKind: tkRegression, covers: "testBlocks readReceivers", pins: "a field only a test block read was called never read".}
+  test "an entry read in a test block, through a value a routine handed out":
+    var
+      root: string = getTempDir() / "otter_state_blocks"
+      r: StateReport = StateReport()
+      outside: seq[FunctionInfo] = @[]
+    createDir(root / "src")
+    createDir(root / "evaluation" / "tests")
+    writeFile(root / "src" / "client.nim", """
+type
+  Step* = object
+    done*: bool
+    why*: string
+
+proc fill(R: var Step, s: string) =
+  R.done = s.len > 0
+  R.why = "empty"
+
+proc feed*(s: string): Step =
+  fill(result, s)
+""")
+    writeFile(root / "evaluation" / "tests" / "test_client.nim", """
+suite "client":
+  test "a word ends it":
+    var
+      a = feed("x")
+    check a.done
+""")
+    outside = testBlocks(root / "evaluation" / "tests" / "test_client.nim")
+    check outside.len == 1
+    r = stateWritesOf(analyzeRepo(root), outside = outside)
+    check r.unread == @["Step.why"]
+    removeDir(root)

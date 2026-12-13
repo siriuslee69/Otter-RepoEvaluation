@@ -276,6 +276,19 @@ proc scanTestFile*(path: string): seq[TestInfo] {.role: parser,
     i = i + 1
 
 
+proc testBlocks*(path: string): seq[FunctionInfo] {.role: parser,
+    tag: "stats|testing".} =
+  ## path: one test file. Each `test "..."` block as if it were a routine, for
+  ## whoever asks what a test reads and not which test it is.
+  var
+    lines: seq[string] = readLinesSafe(path)
+  for i in 0 ..< lines.len:
+    if leadWord(lines[i]) != "test" or quotedName(lines[i]).len == 0:
+      continue
+    result.add(FunctionInfo(name: quotedName(lines[i]),
+      sourcePath: normalizeSlashes(path), lineStart: i + 1,
+      bodyLines: blockBody(lines, i + 1, indentWidth(lines[i]))))
+
 proc pragmaTest*(f: FunctionInfo): TestInfo {.role: truthBuilder,
     tag: "stats|testing".} =
   ## f: one routine. An empty `kind` means it carries no testKind

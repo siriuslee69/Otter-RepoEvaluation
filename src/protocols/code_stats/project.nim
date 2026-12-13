@@ -124,6 +124,13 @@ proc gatherTests*(files: seq[string], A: seq[FunctionInfo]): seq[TestInfo]
       result.add(row)
 
 
+proc blocksIn(files: seq[string]): seq[FunctionInfo] {.role: truthBuilder,
+    tag: "stats|testing".} =
+  ## files: every file in the tree. The `test "..."` blocks of those that are tests.
+  for path in files:
+    if isTestPath(path):
+      result.add(testBlocks(path))
+
 proc lacksRole(f: FunctionInfo): bool {.role: parser, tag: "stats".} =
   ## f: one routine. A declaration ahead of the routine itself (`proc f(a: int): int`,
   ## no body) lacks nothing: the role stands where the body is.
@@ -382,7 +389,7 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     result.secrets = secretsOf(normDir, allSourceFiles)
     result.embedded = embeddedOf(normDir, allSourceFiles)
     result.layout = layoutOf(parts.src, normDir)
-    result.state = stateWritesOf(wholeGraph, outside = parts.tests)
+    result.state = stateWritesOf(wholeGraph, outside = parts.tests & blocksIn(files))
     result.aborts = abortReachOf(crashGraph, escapingOf(crashGraph))
     result.callDepth = callDepthOf(parts.src, graph.edges, normDir)
     result.coupling = couplingOf(parts.src, graph.edges, normDir,

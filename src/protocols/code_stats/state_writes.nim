@@ -495,21 +495,36 @@ proc namesTypedAs(text, tName: string, bSharedOnly: bool): seq[string]
           result.add(n)
     pending = @[]
 
+proc madeHere(s: string, producers: HashSet[string]): string {.role: parser,
+    tag: "graph|state".} =
+  ## s: one line of code   producers: `name()` of every routine handing one out.
+  ## `r = C.feed("220")` with `feed()` a producer: "r" holds what feed gave.
+  var
+    cut: int = s.find(" = ")
+    made: string = ""
+  if cut <= 0 or not s.endsWith(")"):
+    return ""
+  made = s[cut + 3 .. ^1]
+  made = made[0 ..< max(0, made.find('('))].split('.')[^1].strip()
+  if (made & "()") in producers:
+    result = s[0 ..< cut].split(' ')[^1]
+
 proc localsTypedAs(f: FunctionInfo, tName: string,
-    containers: HashSet[string]): seq[string] {.role: parser,
+    containers, producers: HashSet[string]): seq[string] {.role: parser,
     tag: "graph|state".} =
   ## f: one routine   tName: the state type
   ## containers: field names known to hold a list of them.
   ##
-  ## Names inside the routine that plausibly hold one of these. Three
-  ## ways they arise, and the third is the one that matters most on a
+  ## Names inside the routine that plausibly hold one of these. Four
+  ## ways they arise, and the last is the one that matters most on a
   ## real repository:
   ##
   ##   var s: Feed            written out
   ##   s = Feed(price: 1.0)   built from the type's own constructor
+  ##   s = openFeed(1)        handed out by a routine that returns one
   ##   for e in g.edges       taken one at a time out of a list of them
   ##
-  ## Without the third, every routine that walks a list of records
+  ## Without the last, every routine that walks a list of records
   ## looks as though it never reads one, and each of their entries is
   ## reported as written and never read. That was the first thing this
   ## got wrong when it was pointed at a real tree.
@@ -529,6 +544,10 @@ proc localsTypedAs(f: FunctionInfo, tName: string,
       n = s[4 ..< s.find(" in ")].strip().split(',')[^1].strip()
       if n.len > 0 and n notin result:
         result.add(n)
+      continue
+    n = madeHere(s, producers)
+    if n.len > 0 and n notin result:
+      result.add(n)
       continue
     at = s.find(": " & tName)
     if at < 0:
@@ -630,7 +649,7 @@ proc readReceivers*(f: FunctionInfo, tName: string, globals,
   for n in lists:
     result.incl(n)
     walked.incl(n)
-  for n in localsTypedAs(f, tName, walked):
+  for n in localsTypedAs(f, tName, walked, producers):
     result.incl(n)
   if wholeWord(f.returnType, tName) or wholeWord(f.signature, tName):
     result.incl("result")
