@@ -1,6 +1,25 @@
 # Progress
 
-Commit Message: fix answers replaces an Answer form that stands already; old commits are a hint, not a finding
+Commit Message: borders names end at a boundary; owlkettle view is called by the toolkit
+
+## 2026-12-19 Two false positives that blocked the Gaia phone repos
+
+```text
+  check         what changed
+  ------------  -----------------------------------------------------------------
+  BORDERS       a forbidden name must end at a boundary: Atlas-Shell no longer
+                matches the allowed Atlas-ShellKit library (repo-check.sh, both
+                the import grep and the .gitmodules grep)
+  DEAD CODE     a `method view` is owlkettle's drawing entry, called by the
+                toolkit with no written call — exempt like converters and
+                operators (unused.nim, one regression test in test_insights)
+```
+
+Asked by the Gaia coordinator: Gaia-Settings' done-check stayed FIX on these two
+while its tests and real-input checks were green. Checked: test_insights exit 0
+(new test [OK]); a fixture repo with only Atlas-ShellKit prints no BORDERS, the
+same repo with a real Atlas-Shell entry prints both hits; Gaia-Settings measures
+0 leftovers and only the report-only PINS line. Local commit, not pushed.
 
 ## 2026-12-13 Fewer wrong findings, found while Bifrost and Geist were worked to an empty list
 

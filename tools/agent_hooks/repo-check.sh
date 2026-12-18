@@ -47,10 +47,12 @@ else
   hits=""
   while IFS= read -r name; do
     [ -n "$name" ] || continue
-    h=$(srcs | xargs -r grep -nEi "^[[:space:]]*(import|from|include)[[:space:]].*\b${name}" 2>/dev/null | head -4)
+    # The name must end here: forbidding Atlas-Shell must not hit the
+    # allowed Atlas-ShellKit library, which merely starts the same way.
+    h=$(srcs | xargs -r grep -nEi "^[[:space:]]*(import|from|include)[[:space:]].*\b${name}([^A-Za-z0-9_-]|$)" 2>/dev/null | head -4)
     [ -n "$h" ] && hits="${hits}${h}
 "
-    grep -qiE "(path|url).*${name}" .gitmodules 2>/dev/null && hits="${hits}.gitmodules names ${name}
+    grep -qiE "(path|url).*${name}([^A-Za-z0-9_-]|$)" .gitmodules 2>/dev/null && hits="${hits}.gitmodules names ${name}
 "
   done <<< "$never"
   if [ -n "$hits" ]; then

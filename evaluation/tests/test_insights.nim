@@ -518,6 +518,21 @@ suite "unused: routines nothing calls":
       f: FunctionInfo = fn("used", @[])
     check unusedReportOf(@[f], ["used"].toHashSet(), "").total == 0
 
+  # {.testKind: tkUnit.}
+  test "owlkettle's view method is called by the toolkit, not by code":
+    var
+      v: FunctionInfo = fn("view", @[])
+      dead: FunctionInfo = fn("oldEngine", @[])
+      got: UnusedReport = default(UnusedReport)
+    v.declKind = "method"
+    v.isExported = false
+    v.lineEnd = v.lineStart + 40
+    dead.isExported = false
+    dead.lineEnd = dead.lineStart + 40
+    got = unusedReportOf(@[v, dead], initHashSet[string](), "")
+    check got.leftoverCount == 1
+    check got.items[0].name == "oldEngine"
+
 suite "call depth: how deep the stack can get":
   proc calls(name: string, to: seq[string]): FunctionInfo =
     ## A routine that calls the named others, for building a shape of

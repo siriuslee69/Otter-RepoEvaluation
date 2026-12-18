@@ -173,6 +173,10 @@ proc unusedReportOf*(A: seq[FunctionInfo], calledNames: HashSet[string],
     # handed to something wanting the other; no call is ever written.
     if f.declKind == "converter":
       continue
+    # owlkettle draws a window by calling its state's `view` method
+    # itself; no call is ever written in the repository.
+    if f.declKind == "method" and f.name.toLowerAscii() == "view":
+      continue
     # An operator (`[]`, `$`, `==`) is used through syntax: `A[i]`, `$x`.
     if not f.name.anyIt(it.isAlphaNumeric()):
       continue
