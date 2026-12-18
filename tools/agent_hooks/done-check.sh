@@ -33,6 +33,11 @@ quick=0
 root="${1:-$PWD}"
 root=$(git -C "$root" rev-parse --show-toplevel 2>/dev/null) || exit 2
 cd "$root" || exit 2
+# Tests and examples must never reach the user's own desktop: a test that opens a
+# window (a bar, a gallery) would land on the live session. Without these names a
+# window program finds no screen and fails, which is the right answer here; a repo
+# that wants to see windows starts its own private compositor (headless sway).
+unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY NIRI_SOCKET SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
 log=$(mktemp -d "${TMPDIR:-/tmp}/otter-done.XXXXXX") || exit 2
 bad=0
 line() { printf '%-9s %-4s %s\n' "$1" "$2" "$3"; [ "$2" = "FIX" ] && bad=1; return 0; }
