@@ -129,3 +129,10 @@ An item that is done is removed here and named in PROGRESS.md.
   also: a tuple alias written as a block (`Name = tuple` with one field per line,
     Nebel handshake.nim AnsweredHello) is not read yet either.
   plan: a declared site in answer_fix.nim beside the alias site: read the object's fields from the type section (doc lines skipped), keep the type's own doc comment, drop field pragmas; constructors are found by the type's name in every file. Try first whether a custom pragma (`role`) may stay on a type alias.
+
+- [ ] `otter-gate.sh --force` exits 1 even when it prints no finding (only the header and the Coverage/Shape lines).
+  why: a script or agent reads exit 1 as "fix something", so a clean repo looks broken; Gaia-Keyboard (2026-12-19) showed it after its last finding was fixed.
+  start: `OTTER_REPORT_LOG=off tools/agent_hooks/otter-gate.sh --force /mnt/temp/CodingMain/Gaia-Keyboard; echo $?` (prints the two header lines, exit 1)
+  done when: the gate exits 0 when the report holds no finding line, and 1 only when one is printed; a test feeds a clean repo and a repo with one finding.
+  needs: nobody
+  plan: count the finding lines in `$report` before the final `exit 1` (the header and footer lines are not findings); keep exit 2 for "not applicable".
