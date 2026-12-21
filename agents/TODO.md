@@ -3,6 +3,13 @@
 What is still to do in this repo. Rules: Agent-Conventions/WORKFLOW.md, section 8.
 An item that is done is removed here and named in PROGRESS.md.
 
+- [ ] STATE says "written and never read" for fields that ARE read through an index or a nested path.
+  why: a finding that is wrong costs the next agent a search and teaches them to ignore STATE. Seen 2026-12-21 in Niri-Nim: `WindowState.titlebar` (read as `V.compositor.state.windows[i].titlebar` in src/server/decorations.nim:38) and `Shortcut.repeat`, `cooldownMs`, `allowWhenLocked` (read as `C.config.bindings[i].cooldownMs` in src/server/binding_fire.nim:20).
+  start: cd ../Niri-Nim && OTTER_REPORT_LOG=off ../Otter-RepoEvaluation/tools/agent_hooks/otter-gate.sh --force . | grep -A6 "^STATE"
+  done when: that command prints no STATE entry for the four fields, and a test in evaluation/tests feeds a field read as `a.b[i].f` and expects "read".
+  needs: nobody
+  plan: where the reader collects field reads, count `x[i].f` and `x.y[i].f` as a read of `f` on the element type of the indexed seq, not only `x.f`.
+
 - [ ] Otter does not pass its own done-check: 199 triple and 33 deeper nesting sites.
   why: the tool that tells agents "no nesting" shows nesting; agents copy what they see.
   start: tools/agent_hooks/otter-gate.sh --force . | grep -A12 NESTING
