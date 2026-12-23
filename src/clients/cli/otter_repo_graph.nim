@@ -13,6 +13,7 @@ import ../../protocols/code_stats/doors
 import ../../protocols/code_stats/answer_fix_loop
 import ../../protocols/code_stats/decl_fix
 import ../../protocols/code_stats/exit_fix_loop
+import ../../protocols/code_stats/stamp_fix
 
 proc runTraceCmd(A: seq[string]) {.role: orchestrator, tag: "tracing".} =
   ## otter trace <repoRoot> <testFile> [--keep] [--timeout:SEC]
@@ -81,6 +82,12 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "  otter_repo_graph fix exits [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
   echo "      hand-made ways to leave a routine that failed, as orReturn / orRaise / failed / Outcome"
   echo "      (Fylgia containers/answer); lists the ones it leaves alone and what the compiler still says"
+  echo "  otter_repo_graph fix stamps [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--nim:FLAGS]"
+  echo "      three or more routines of a file that differ only in a few words, written by one template;"
+  echo "      a file that gives a new compiler error is put back"
+  echo "  otter_repo_graph stamps [repoRoot]"
+  echo "      routines that differ only in a few words (STAMPS), and routines that do something and"
+  echo "      hand back an empty text for success (EMPTY MEANS OK)"
   echo "  otter_repo_graph fix decls <file|folder>... [--write]"
   echo "      nim-check's declaration findings, answered: a start value for every var, let -> var"
   echo "      inside routines, single var lines in a row -> one block"
@@ -427,9 +434,25 @@ proc runFixDecls(args: seq[string]) {.role: actor, tag: "graph|execution".} =
     total.lets, " let -> var, ", total.merged, " var line(s) merged into blocks",
     (if flagPresent(args, "--write"): "" else: " (dry run: add --write)")
 
+proc runStamps(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
+  ## args: the words after `stamps`. Exit 1 when something is found.
+  var
+    root: string = "."
+    files: seq[string] = @[]
+    S: StampReport = StampReport()
+    E: EmptyOkReport = EmptyOkReport()
+  if positionalArgs(args).len > 0:
+    root = positionalArgs(args)[0]
+  files = sourceOnly(root, listAllSourceFiles(root))
+  S = stampsOf(root, files)
+  E = emptyOkOf(root, files)
+  for line in stampLines(S) & emptyOkLines(E):
+    echo line
+  quit(ord(S.total + E.total > 0))
+
 proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
   ## args: the words after `fix`. `answers [root]`: answer_fix_loop.nim;
-  ## `exits [root]`: exit_fix_loop.nim.
+  ## `exits [root]`: exit_fix_loop.nim; `stamps [root]`: stamp_fix.nim.
   ## Exit 1 when compiler errors are left, 2 on a wrong call.
   var
     items: seq[string] = positionalArgs(args)
@@ -437,11 +460,12 @@ proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
       rounds: 12, jobs: countProcessors(), nimFlags: "")
     R: FixRunReport = FixRunReport()
     X: ExitRunReport = ExitRunReport()
+    T: StampRunReport = StampRunReport()
   if items.len > 0 and items[0] == "decls":
     runFixDecls(args[1 .. ^1])
     return
-  if items.len == 0 or items[0] notin ["answers", "exits"]:
-    echo "Usage: otter_repo_graph fix answers|exits [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
+  if items.len == 0 or items[0] notin ["answers", "exits", "stamps"]:
+    echo "Usage: otter_repo_graph fix answers|exits|stamps [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
     quit(2)
   if items.len > 1:
     O.root = items[1]
@@ -457,6 +481,11 @@ proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
     for line in exitLines(X, O.write):
       echo line
     quit(ord(X.left.len > 0))
+  if items[0] == "stamps":
+    T = fixStampsIn(O)
+    for line in stampFixLines(T, O.write):
+      echo line
+    quit(ord(T.left.len > 0))
   R = fixAnswers(O)
   for line in fixLines(R, O.write):
     echo line
@@ -698,6 +727,8 @@ proc runCli*() {.role: orchestrator, tag: "graph|execution".} =
     runUi(rest)
   of "continuity":
     runContinuity(rest)
+  of "stamps":
+    runStamps(rest)
   of "kinds":
     runKinds(rest)
   of "fix":

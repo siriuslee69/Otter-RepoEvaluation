@@ -95,10 +95,6 @@ proc docFiles(root: string): seq[string] {.role: dataFetcher, tag: "fix".} =
       if p.endsWith(".md"):
         result.add(p)
 
-proc relTo*(root, p: string): string {.role: helper, tag: "fix".} =
-  ## root/p: a repository and a file in it. The file's path from the root.
-  result = normalizeSlashes(relativePath(p, absolutePath(root)))
-
 proc placeOf(line: string): tuple[ok: bool, path: string, line, col: int,
     rest: string] {.role: parser, tag: "fix".} =
   ## line: one printed line. ok when it starts with `path(line, col) `

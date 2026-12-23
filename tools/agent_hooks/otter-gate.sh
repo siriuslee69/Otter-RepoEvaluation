@@ -131,6 +131,17 @@ report=$(REPO="$root" CHANGED="$changed" THRESH="$THRESHOLD" FORCED="$force" "$q
        "  Rule: did it work and what came back is Answer[T] from Fylgia-Utils (WORKFLOW.md 4); with nothing to hand back, tuple[ok: bool, err: string]."]
       + ([.answerShapes.files[]? | "  \(.count)  \(.path)"] | top(5))
      else [] end)
+  + (if nz(.stamps.total) then
+      ["STAMPS — \(.stamps.total) group(s) of routines that differ only in a few words (about \(.stamps.saved) lines).",
+       "  Rule: write it once (CONVENTIONS.md, \"Reuse and Compression\"): a parameter, a generic, or a template with names in backticks."]
+      + ([.stamps.items[]?
+          | "  \(.members[0].path):\(.members[0].line)  \(.members|map(.name)|join(", "))\n      -> \(.remedy)"] | top(4))
+     else [] end)
+  + (if nz(.emptyOk.total) then
+      ["EMPTY MEANS OK — \(.emptyOk.total) routine(s) that do something and hand back \"\" for success.",
+       "  Rule: did it work is Outcome, never an empty text (WORKFLOW.md 4): succeeded(), failed(\"why\"), orReturn."]
+      + ([.emptyOk.sites[]? | "  \(.)"] | top(5))
+     else [] end)
   + (if nz([.embedded.items[]? | select((.path // "") | test("\\.(html|htm|css)$") | not)] | length) then
       ["EMBEDDED CODE — \(.embedded.total) string(s) hold another language (\(.embedded.totalLines) line(s)).",
        "  Rule: another language belongs in its own file. While it is inline, a comment on those lines is written the way THAT language writes one."]

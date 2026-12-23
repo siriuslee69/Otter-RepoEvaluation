@@ -22,6 +22,8 @@ import ./families
 import ./kinds
 import ./mirrors
 import ./answer_shapes
+import ./empty_ok
+import ./stamps
 import ./layout
 import ./state_writes
 import ./yields
@@ -293,6 +295,10 @@ type
     answerShapes*: AnswerReport
       ## (ok, X, err) written out by hand instead of Answer[T]. See
       ## `answer_shapes.nim`.
+    stamps*: StampReport
+      ## routines that differ only in a few words. See `stamps.nim`.
+    emptyOk*: EmptyOkReport
+      ## routines whose empty text means success. See `empty_ok.nim`.
     layout*: LayoutReport
       ## siblings that sit nowhere near each other, and files with a
       ## thin waist in them -- one file that is already two. See

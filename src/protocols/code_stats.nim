@@ -14,6 +14,8 @@ import ./code_stats/families
 import ./code_stats/kinds
 import ./code_stats/mirrors
 import ./code_stats/answer_shapes
+import ./code_stats/empty_ok
+import ./code_stats/stamps
 import ./code_stats/word_kin
 import ./code_stats/kinds_across
 import ./code_stats/name_words
@@ -47,6 +49,8 @@ export families
 export kinds
 export mirrors
 export answer_shapes
+export stamps
+export empty_ok
 export word_kin
 export kinds_across
 export name_words

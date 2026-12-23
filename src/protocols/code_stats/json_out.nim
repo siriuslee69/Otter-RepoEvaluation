@@ -14,6 +14,8 @@ import ./families
 import ./kinds
 import ./mirrors
 import ./answer_shapes
+import ./empty_ok
+import ./stamps
 import ./layout
 import ./blast
 import ./state_writes
@@ -213,6 +215,25 @@ proc answerJson*(S: AnswerReport): JsonNode {.role: dataWriter,
     files.add(%*{"path": p, "count": n})
   result = %*{"items": items, "files": files, "total": S.total,
     "inline": S.inline, "declared": S.declared, "error": S.error}
+
+proc stampJson*(S: StampReport): JsonNode {.role: dataWriter,
+    tag: "stats".} =
+  ## S: routines that differ only in a few words.
+  var
+    items: JsonNode = newJArray()
+    members: JsonNode = newJArray()
+  for s in S.items:
+    members = newJArray()
+    for r in s.members:
+      members.add(%*{"name": r.name, "path": r.path, "line": r.line})
+    items.add(%*{"members": members, "holes": s.holes, "says": s.says,
+      "saved": s.saved, "remedy": remedyOf(s)})
+  result = %*{"items": items, "total": S.total, "saved": S.saved}
+
+proc emptyOkJson*(E: EmptyOkReport): JsonNode {.role: dataWriter,
+    tag: "stats".} =
+  ## E: routines whose empty text means success.
+  result = %*{"sites": E.sites, "total": E.total}
 
 proc layoutJson*(S: LayoutReport): JsonNode {.role: dataWriter,
     tag: "stats".} =
@@ -518,6 +539,8 @@ proc statsJson*(S: ProjectStats): JsonNode {.role: dataWriter,
     "kinds": kindJson(S.kinds),
     "mirrors": mirrorJson(S.mirrors),
     "answerShapes": answerJson(S.answerShapes),
+    "stamps": stampJson(S.stamps),
+    "emptyOk": emptyOkJson(S.emptyOk),
     "layout": layoutJson(S.layout),
     "state": statsJsonState(S),
     "aborts": statsJsonAborts(S),

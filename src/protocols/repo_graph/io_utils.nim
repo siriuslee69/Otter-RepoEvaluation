@@ -229,3 +229,7 @@ proc padTo*(s: string, n: int): string {.inline, role: helper.} =
   result = s
   while result.len < n:
     result = result & " "
+
+proc relTo*(root, p: string): string {.role: helper, tag: "fix".} =
+  ## root/p: a repository and a file in it. The file's path from the root.
+  result = normalizeSlashes(relativePath(p, absolutePath(root)))

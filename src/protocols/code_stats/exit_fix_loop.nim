@@ -20,6 +20,7 @@ import std/[os, sets, strutils]
 import ./answer_fix_loop
 import ./exit_fix
 import ./kinds
+import ../repo_graph/io_utils
 import runePragmas
 
 type

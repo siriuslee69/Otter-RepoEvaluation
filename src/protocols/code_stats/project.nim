@@ -32,6 +32,8 @@ import ./families
 import ./kinds
 import ./mirrors
 import ./answer_shapes
+import ./empty_ok
+import ./stamps
 import ./layout
 import ./state_writes
 import ./yields
@@ -406,6 +408,8 @@ proc analyzeProject*(rootDir: string): ProjectStats {.role: orchestrator,
     result.mirrors = mirrorsOf(sourceShapes(normDir, result.shape.shapes))
     result.answerShapes = answerShapesOf(normDir, sourceOnly(normDir, files),
       sourceTypes(normDir, files))
+    result.stamps = stampsOf(normDir, sourceOnly(normDir, files))
+    result.emptyOk = emptyOkOf(normDir, sourceOnly(normDir, files))
     scopes = calculateScopeStats(result.files)
 
   result.unusedCount = result.unused.len
