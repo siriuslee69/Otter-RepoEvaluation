@@ -302,6 +302,18 @@ proc load(A: string): Answer[Doc] =
   result = answer(toDoc(A))
 """.strip()
 
+  # {.testKind: tkEdgeCase, covers: "fixExits".}
+  test "a first line that became too wide is broken behind {.":
+    check fixed("""
+proc appendRecords(S: BoxShelf, B: BoxFile, C: BoxCopyChunk): tuple[ok: bool,
+    err: string] {.role: dataWriter, tag: "boxes|storageIo|write".} =
+  result = B.write(C)
+""") == """
+proc appendRecords(S: BoxShelf, B: BoxFile, C: BoxCopyChunk): Outcome {.
+    role: dataWriter, tag: "boxes|storageIo|write".} =
+  result = B.write(C)
+""".strip()
+
 suite "types that can fail":
   # {.testKind: tkUnit, covers: "failableTypes".}
   test "an object with ok and err, not one with only one of them":

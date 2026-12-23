@@ -45,7 +45,7 @@
 ## Text in, text out; nothing here reads a disk. exit_fix_loop.nim walks a
 ## repository with it and lets the compiler check the result.
 
-import std/[sets, strutils]
+import std/[sequtils, sets, strutils]
 
 import ./answer_fix
 import ./decl_fix
@@ -730,6 +730,15 @@ proc nextPlan(L, M: seq[string], N: HashSet[string]): Merge {.
 
 # ------------------------------------------------------ the short forms
 
+proc headFitted(l: string): string {.role: helper, tag: "fix".} =
+  ## l: a line. A routine's first line that became too wide is broken behind the
+  ## `{.` its pragmas begin with.
+  var
+    at: int = l.find(": Outcome {.") + ": Outcome {.".len
+  result = l
+  if l.len > widest and at >= ": Outcome {.".len and at <= widest and at < l.len:
+    result = l[0 ..< at] & "\n" & spaces(indentOf(l) + 4) & l[at .. ^1]
+
 proc pairNames(text: string, named: var int): string {.role: parser,
     tag: "fix".} =
   ## text: a file. Every hand-made pair of ok and err, also one broken over
@@ -749,6 +758,8 @@ proc pairNames(text: string, named: var int): string {.role: parser,
     at = m.find("tuple[", close)
   named = E.len
   result = applyEdits(text, E).text
+  if E.len > 0:
+    result = result.split('\n').mapIt(headFitted(it)).join("\n")
 
 proc statementEnd(M: seq[string], k: int): int {.role: parser, inline,
     tag: "fix".} =
