@@ -1,6 +1,21 @@
 # Progress
 
-Commit Message: borders names end at a boundary; owlkettle view is called by the toolkit
+Commit Message: stamps: routines that differ only in a few words, and fix stamps; EMPTY MEANS OK
+
+## 2026-12-23 Three new findings with their rewrites
+
+```text
+  finding          command                  rewrites                                module
+  ---------------  -----------------------  --------------------------------------  -------------------
+  long exits       fix exits <repo>         if not x.ok: return ... -> x.orReturn   exit_fix*.nim
+  STAMPS           stamps, fix stamps       clean groups become one template        stamps.nim, stamp_fix.nim
+  EMPTY MEANS OK   stamps                   by hand (callers change)                empty_ok.nim
+```
+
+The gate prints STAMPS and EMPTY MEANS OK. Used on the Nebel stack: 634 lines of exits went,
+every group of stamps in Geist, Nebel, Bifrost and Mani was merged by hand (they were cases for a
+generic or a parameter, not for a template). `fix stamps --write` has only run on test files so
+far: no real repo had a group left that it may rewrite. Checked: 32 test files, 444 OK.
 
 ## 2026-12-19 Two false positives that blocked the Gaia phone repos
 

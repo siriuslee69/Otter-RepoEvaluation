@@ -1007,7 +1007,56 @@ objects with `ok` and `err`:
   two or more         Answer[O], O an object holding them
 ```
 
-#### Fixing them: `fix answers` and `fix decls` 🔧
+#### Stamps: routines that differ only in a few words ⟡
+
+**Def. (stamp).** A group of routines in one file whose words are the same one after the
+other, except in a few places. **Def. (hole).** Such a place, with the words that stand in it.
+
+```text
+  proc needLocal(S: var Session, source: var Session,    name: string): Outcome = ...
+  proc needRemote(S: var Session, source: var NebelLink, name: string): Outcome = ...
+                                              ^^^^^^^^^ the only hole: a type
+```
+
+```text
+  what stands in the holes          STAMPS says   write instead
+  ────────────────────────────────  ────────────  ─────────────────────────────────────────
+  nothing differs but the name      same          one routine
+  only values: 1, "default"         parameter     one routine that takes the value
+  only types                        generic       proc need*[T: Session | NebelLink](...)
+  names of other routines too       template      a template with backticks, see below
+```
+
+A template can put a NAME together. Between backticks its parameters are replaced, and what
+stands beside them is joined on. This is Nim itself; no macro is needed:
+
+```nim
+template kemCalls*(kem, lib: untyped) =
+  proc `kem AmeSeal`*(k: seq[byte]): Sealed = lib.seal(k)
+  proc `kem AmeOpen`*(k, c: seq[byte]): seq[byte] = lib.open(k, c)
+
+kemCalls(hqc, tyr_hqc)       # writes hqcAmeSeal and hqcAmeOpen
+kemCalls(frodo, tyr_frodo)   # writes frodoAmeSeal and frodoAmeOpen
+```
+
+```sh
+./bin/otter-repo-graph stamps <repo>                 # both lists: STAMPS and EMPTY MEANS OK
+./bin/otter-repo-graph fix stamps <repo> [--write]   # rewrites groups that are a clean template
+```
+
+`fix stamps` compiles every file it changed. A file with a new compiler error is put back as it
+was and listed as LEFT. `same`, `parameter` and `generic` are only reported: the callers have to
+change too, and which name stays is a person's choice. Small groups are left out: a stamp counts
+when it saves 6 lines (8 for a pair) and at most a third of its places differ.
+
+#### Empty means ok: a text that is "" when all went well
+
+EMPTY MEANS OK names routines that DO something and hand back a `string` that is empty on
+success. `if send(x).len == 0` reads like a failure. They hand back `Outcome` instead:
+`succeeded()` or `failed("why")`. Routines that only look (`...Error`, `...Problem`, `check...`)
+are left alone: there the text is the answer.
+
+#### Fixing them: `fix answers`, `fix exits` and `fix decls` 🔧
 
 Some findings have exactly one right answer. Typing that answer in by hand,
 file after file, costs an agent hours and teaches nothing. Otter does it.
@@ -1016,6 +1065,7 @@ file after file, costs an agent hours and teaches nothing. Otter does it.
 git commit -am "before fix answers"          # the rewrite is undone with git checkout .
 ./bin/otter-repo-graph fix answers <repo>            # dry run: what would change
 ./bin/otter-repo-graph fix answers <repo> --write    # rewrite, then let nim check point
+./bin/otter-repo-graph fix exits <repo> --write      # if not x.ok: return refuse(x.err) -> x.orReturn
 ./bin/otter-repo-graph fix decls <file|folder> --write
 ```
 
