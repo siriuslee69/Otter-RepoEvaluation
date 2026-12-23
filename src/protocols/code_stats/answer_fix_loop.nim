@@ -62,18 +62,21 @@ type
     left*: seq[string]
     earlier*: int
 
-  CheckError {.role: preparedData, tag: "fix".} = object
+  CheckError* {.role: preparedData, tag: "fix".} = object
     ## One `file(line, col) Error: message` of `nim check`.
-    path: string
-    line: int
-    col: int
-    msg: string
+    path*: string
+    line*: int
+    col*: int
+    msg*: string
 
 const
   answerImport*: string = "import protocols/containers/answer"
     ## What a file that now names Answer needs (Fylgia-Utils on the path).
+  answerWords: array[8, string] = ["Answer", "answer", "refuse", "Outcome",
+    "succeeded", "failed", "orReturn", "orRaise"]
+    ## The names that module hands out.
 
-proc repoNimFiles(root: string): seq[string] {.role: dataFetcher,
+proc repoNimFiles*(root: string): seq[string] {.role: dataFetcher,
     tag: "fix".} =
   ## root: a repository. Every .nim file of its own (no submodules).
   result = @[]
@@ -92,7 +95,7 @@ proc docFiles(root: string): seq[string] {.role: dataFetcher, tag: "fix".} =
       if p.endsWith(".md"):
         result.add(p)
 
-proc relTo(root, p: string): string {.role: helper, tag: "fix".} =
+proc relTo*(root, p: string): string {.role: helper, tag: "fix".} =
   ## root/p: a repository and a file in it. The file's path from the root.
   result = normalizeSlashes(relativePath(p, absolutePath(root)))
 
@@ -139,7 +142,7 @@ proc parseErrors(output: string): seq[CheckError] {.role: parser,
       result[^1].msg.add("\n" & line)
 
 
-proc runChecks(O: FixRunOptions, P: seq[string]): seq[CheckError] {.
+proc runChecks*(O: FixRunOptions, P: seq[string]): seq[CheckError] {.
     role: dataFetcher, tag: "fix".} =
   ## O: options. P: files to check. `nim check` on each, side by side;
   ## every error they print, once.
@@ -163,6 +166,15 @@ proc runChecks(O: FixRunOptions, P: seq[string]): seq[CheckError] {.
         result.add(e)
   removeDir(tmp)
 
+proc needsImport(msg: string): bool {.role: parser, tag: "fix".} =
+  ## msg: an error message. True when the file lacks Answer or its helpers.
+  for w in answerWords:
+    for form in ["undeclared identifier: ", "undeclared routine: ",
+        "undeclared field: "]:
+      if (form & "'" & w & "'") in msg:
+        return true
+  result = false
+
 proc fieldOf(msg: string): string {.role: parser, tag: "fix".} =
   ## msg: an error message. X of "undeclared field: 'X' for type
   ## ...Answer...", "" for every other message.
@@ -170,20 +182,12 @@ proc fieldOf(msg: string): string {.role: parser, tag: "fix".} =
     a: int = msg.find("undeclared field: '")
     b: int = 0
   result = ""
-  if a < 0 or "Answer" notin msg:
+  if a < 0 or "Answer" notin msg or needsImport(msg):
     return
   a = a + "undeclared field: '".len
   b = msg.find('\'', a)
   if b > a and msg[a ..< b] != "." and msg[a ..< b] != "value":
     result = msg[a ..< b]
-
-proc needsImport(msg: string): bool {.role: parser, tag: "fix".} =
-  ## msg: an error message. True when the file lacks Answer or its helpers.
-  for w in ["'Answer'", "'answer'", "'refuse'", "'passOn'"]:
-    if ("undeclared identifier: " & w) in msg or
-        ("undeclared routine: " & w) in msg:
-      return true
-  result = false
 
 proc between(s, a, b: string, fromEnd: bool): string {.role: parser,
     tag: "fix".} =
@@ -411,7 +415,7 @@ proc repairFile(text: string, F: seq[CheckError],
     if got.ok:
       result = (text: got.text, ok: true)
 
-proc repairRound(O: FixRunOptions, E: seq[CheckError],
+proc repairRound*(O: FixRunOptions, E: seq[CheckError],
     R: var FixRunReport): HashSet[string] {.role: truthBuilder, tag: "fix".} =
   ## E: the errors of one check round. Each one this loop can answer is
   ## answered in its file (inside the repository only). The files changed.

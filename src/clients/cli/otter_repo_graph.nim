@@ -12,6 +12,7 @@ import ../../protocols/machine_code
 import ../../protocols/code_stats/doors
 import ../../protocols/code_stats/answer_fix_loop
 import ../../protocols/code_stats/decl_fix
+import ../../protocols/code_stats/exit_fix_loop
 
 proc runTraceCmd(A: seq[string]) {.role: orchestrator, tag: "tracing".} =
   ## otter trace <repoRoot> <testFile> [--keep] [--timeout:SEC]
@@ -77,6 +78,9 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "      rewrites hand-made (ok, X, err) tuples into Answer[T], then lets nim check point at every"
   echo "      reader (.X -> .value) and missing import; prints what is left for a person."
   echo "      --rounds:0 writes the text half only (no nim check)"
+  echo "  otter_repo_graph fix exits [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
+  echo "      hand-made ways to leave a routine that failed, as orReturn / orRaise / failed / Outcome"
+  echo "      (Fylgia containers/answer); lists the ones it leaves alone and what the compiler still says"
   echo "  otter_repo_graph fix decls <file|folder>... [--write]"
   echo "      nim-check's declaration findings, answered: a start value for every var, let -> var"
   echo "      inside routines, single var lines in a row -> one block"
@@ -424,18 +428,20 @@ proc runFixDecls(args: seq[string]) {.role: actor, tag: "graph|execution".} =
     (if flagPresent(args, "--write"): "" else: " (dry run: add --write)")
 
 proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
-  ## args: the words after `fix`. `answers [root]`: answer_fix_loop.nim.
+  ## args: the words after `fix`. `answers [root]`: answer_fix_loop.nim;
+  ## `exits [root]`: exit_fix_loop.nim.
   ## Exit 1 when compiler errors are left, 2 on a wrong call.
   var
     items: seq[string] = positionalArgs(args)
     O: FixRunOptions = FixRunOptions(root: ".", targets: @[], write: false,
       rounds: 12, jobs: countProcessors(), nimFlags: "")
     R: FixRunReport = FixRunReport()
+    X: ExitRunReport = ExitRunReport()
   if items.len > 0 and items[0] == "decls":
     runFixDecls(args[1 .. ^1])
     return
-  if items.len == 0 or items[0] != "answers":
-    echo "Usage: otter_repo_graph fix answers [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
+  if items.len == 0 or items[0] notin ["answers", "exits"]:
+    echo "Usage: otter_repo_graph fix answers|exits [repoRoot] [--write] [--files:a.nim,b.nim] [--jobs:N] [--rounds:N] [--nim:FLAGS]"
     quit(2)
   if items.len > 1:
     O.root = items[1]
@@ -446,6 +452,11 @@ proc runFix(args: seq[string]) {.role: actor, tag: "graph|execution".} =
   for p in flagText(args, "--files:", "").split(','):
     if p.strip().len > 0:
       O.targets.add(p.strip())
+  if items[0] == "exits":
+    X = fixExitsIn(O)
+    for line in exitLines(X, O.write):
+      echo line
+    quit(ord(X.left.len > 0))
   R = fixAnswers(O)
   for line in fixLines(R, O.write):
     echo line
