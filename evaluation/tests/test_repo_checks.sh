@@ -115,6 +115,17 @@ printf '<ul><li>a</li></ul><button class="add-item">+</button><button class="add
 git add -A . && git commit -qm seed
 ui=$(bash "$hooks/ui-check.sh" "$r" || true)
 printf '%s' "$ui" | grep -q "MAYBE SEED" || { echo "ui-hints missed: SEED"; printf '%s\n' "$ui"; exit 1; }
+# A side pane slid away by a transform: the grid to write instead is named. Needs Sindri-UI beside Otter.
+if [ -f "$root/../Sindri-UI/src/sindri_ui/level2/plain.nim" ]; then
+  printf '.side { width: 240px; transition: transform .2s; }\n.side.shut { transform: translateX(-100%%); }\n.side:focus { opacity: 1; }\n' > src/clients/webui/pane.css
+  git add -A . && git commit -qm pane
+  ui=$(bash "$hooks/ui-check.sh" "$r" || true)
+  printf '%s' "$ui" | grep -q "MAYBE CSS split-slide" || { echo "css-check missed the pane"; printf '%s\n' "$ui"; exit 1; }
+  printf '%s' "$ui" | grep -q "grid-template-columns: 240px minmax(0, 1fr)" || { echo "css-check names no grid"; exit 1; }
+  [ "$(SINDRI_HOME=/nowhere bash "$hooks/css-check.sh" "$r"; echo $?)" = 2 ] || { echo "css-check without Sindri-UI must say nothing"; exit 1; }
+else
+  echo "skipped: css-check (no Sindri-UI beside this repo)"
+fi
 rc=0; bash "$hooks/done-check.sh" --quick "$r" > "$fx/done" || rc=$?
 [ "$rc" -eq 0 ] || { echo "hints stopped a hand-over"; cat "$fx/done"; exit 1; }
 

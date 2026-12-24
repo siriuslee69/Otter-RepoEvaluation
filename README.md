@@ -1250,6 +1250,12 @@ viewer's primary button; `# otter: press <why>` marks a place that is right.
 `ui-check.sh` also prints a press under 50 that is no teleport as `MAYBE JUMP`:
 the user keeps their button and still loses their place.
 
+`ui-check.sh` prints known troubles of style sheets as `MAYBE CSS`, through
+`tools/agent_hooks/css-check.sh`. The list and the reading of CSS live in Sindri-UI
+(command `sindri css`), which must lie beside this repo; without it nothing is said.
+Example: `.side.shut { transform: translateX(-100%) }` prints the grid that makes the
+cell narrower instead: `grid-template-columns: 240px minmax(0, 1fr)` and `0px minmax(0, 1fr)`.
+
 **The seed.** UI.md 8, "The seed", asks that adding to a list is an element of
 the list (same box, a plus, a soft accent colour, fixed at the end where new
 elements appear) and not a + in a header. `ui-check.sh` names two or more

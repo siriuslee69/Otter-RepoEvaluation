@@ -1,6 +1,12 @@
 # Progress
 
-Commit Message: stamps: routines that differ only in a few words, and fix stamps; EMPTY MEANS OK
+Commit Message: css-check: known troubles of style sheets, through Sindri-UI
+
+## 2026-12-24 MAYBE CSS
+
+`css-check.sh` calls `sindri css` (sibling repo, compiled into the cache when its sources are newer). Tried on
+the Eris of before its side bar was mended: it names the pane and the grid that the repair ended with.
+Checked: evaluation/tests/test_repo_checks.sh.
 
 ## 2026-12-23 Three new findings with their rewrites
 

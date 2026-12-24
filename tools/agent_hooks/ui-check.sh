@@ -25,6 +25,8 @@
 #                a line that appears while work runs
 #   MAYBE ...    guesses from ui-hints.sh: contrast, sizes, glyphs,  (see that file)
 #                settings, padding ... They do not stop a hand-over.
+#   MAYBE CSS    things that will stutter, jump or flash, and what   Sindri-UI,
+#                to write instead (css-check.sh)                     docs/TROUBLES.md
 set -uo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -114,6 +116,10 @@ flush=$("$here/flush-check.sh" "$root" 2>/dev/null)
 # --- MAYBE: guesses that never stop a hand-over (ui-hints.sh) ----------------------
 hints=$("$here/ui-hints.sh" "$root" 2>/dev/null)
 [ -n "$hints" ] && out="${out}${hints}
+"
+# --- MAYBE CSS: known troubles of style sheets (css-check.sh, Sindri-UI) ------------
+troubles=$("$here/css-check.sh" "$root" 2>/dev/null)
+[ -n "$troubles" ] && out="${out}${troubles}
 "
 [ -n "${out//[[:space:]]/}" ] || exit 0
 printf '%s' "$out"
