@@ -1,6 +1,22 @@
 # Progress
 
-Commit Message: css-check: known troubles of style sheets, through Sindri-UI
+Commit Message: evaluation: fix overlappingTemplateTest compound Poisson probabilities
+
+## 2026-12-24 Fix overlappingTemplateTest probability model (SP 800-22 Rev. 1a)
+
+`overlapProbabilities` in `src/protocols/evaluation/templates.nim` previously computed a plain
+Poisson distribution (`exp(-eta) * eta^i / i!`), giving `P(>=5) = 0.0037` at `eta = 1.0` instead
+of ~`0.14` and causing `overlappingTemplateTest(bits, 9, 1032)` to fail with `p = 0.0000` on
+uniform random streams (including `SHAKE256` and `Gimli-384`).
+
+- Implemented `overlapCategoryProbability(u, eta)` using NIST SP 800-22 Rev. 1a §3.8's compound
+  Poisson formula for general `(m, b)` and NIST STS 2.1.2's Hamano-Kanazawa probabilities
+  `[0.364091, 0.185659, 0.139381, 0.100571, 0.070432, 0.139866]` for canonical `(m=9, b=1032)`.
+- Updated the `overlapping_template_m3` reference entry in
+  `evaluation/tests/fixtures/statistics/evaluation_reference.json` (`2.569119...`, `p = 0.766051...`)
+  and added regression tests in `evaluation/tests/test_evaluation.nim` covering exact Hamano-Kanazawa
+  and compound-Poisson tail probabilities plus 1,000,000-bit uniform and constant streams.
+- Checked: `test_evaluation`, `test_smoke`, and `nim-check.sh` on modified files.
 
 ## 2026-12-24 MAYBE CSS
 

@@ -25,8 +25,8 @@
   },
   {
     "name": "overlapping_template_m3",
-    "statistic": 9.873976178581907,
-    "pValue": 0.07888584748951469,
+    "statistic": 2.5691194594221392,
+    "pValue": 0.766051460794221,
     "passed": true
   },
   {

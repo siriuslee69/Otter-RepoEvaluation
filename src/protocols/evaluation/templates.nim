@@ -1,6 +1,7 @@
 ## Template tests <- count bit patterns per block, then score the counts.
 ## Non-overlapping matches skip the matched bits; overlapping matches share them.
-## A final incomplete block is ignored. The existing probability model is retained.
+## A final incomplete block is ignored. Overlapping counts use the SP 800-22
+## compound Poisson model (and STS 2.1.2 Hamano-Kanazawa for m=9, b=1032).
 
 import std/math
 import runePragmas
@@ -136,17 +137,39 @@ proc overlappingCounts(B: openArray[uint8], m, b: int): array[6, int]
     inc result[min(w, 5)]
     inc i
 
-proc overlapProbabilities(x: float64): array[6, float64] {.role: math.} =
-  ## x: half the expected match count. Retain the existing Poisson categories.
+proc overlapCategoryProbability(u: int, eta: float64): float64 {.role: math.} =
+  ## u: overlap count (0..4); eta: half the expected match count.
+  ## Compound Poisson distribution from NIST SP 800-22 Rev. 1a section 3.8.
   var
-    i: int = 1
+    l: int = 1
+    term: float64 = 0.0
+  if u == 0:
+    return exp(-eta)
+  if eta <= 0.0:
+    return 0.0
+  while l <= u:
+    term = exp(-eta - float64(u) * ln(2.0) + float64(l) * ln(eta) -
+      lgamma(float64(l + 1)) + lgamma(float64(u)) -
+      lgamma(float64(l)) - lgamma(float64(u - l + 1)))
+    result = result + term
+    inc l
+
+proc overlapProbabilities(m, b: int): array[6, float64] {.role: math.} =
+  ## m/b: pattern and block lengths.
+  ## Uses NIST STS 2.1.2's Hamano-Kanazawa probabilities for the canonical
+  ## (m=9, b=1032) configuration and SP 800-22 Rev. 1a's compound Poisson
+  ## formula for general (m, b).
+  var
+    eta: float64 = (b - m + 1).float64 * pow(2.0, -m.float64) / 2.0
     sum: float64 = 0.0
-  result = default(array[6, float64])
-  result[0] = exp(-x)
-  sum = result[0]
+    i: int = 0
+  if m == 9 and b == 1032:
+    return [0.364091, 0.185659, 0.139381, 0.100571, 0.070432, 0.139866]
+  if eta <= 0.0 or classify(eta) in {fcNan, fcInf, fcNegInf}:
+    return default(array[6, float64])
   while i < 5:
-    result[i] = result[i - 1] * x / i.float64
-    sum += result[i]
+    result[i] = overlapCategoryProbability(i, eta)
+    sum = sum + result[i]
     inc i
   result[5] = 1.0 - sum
 
@@ -162,7 +185,7 @@ proc overlappingTemplateTest*(Bs: openArray[uint8], m, b: int,
   result = makeResult(name, 0.0, 0.0, a)
   if m <= 0 or b < m or b > Bs.len:
     return
-  P = overlapProbabilities((b - m + 1).float64 * pow(2.0, -m.float64) / 2.0)
+  P = overlapProbabilities(m, b)
   if not positiveProbabilities(P):
     return
   C = overlappingCounts(Bs, m, b)

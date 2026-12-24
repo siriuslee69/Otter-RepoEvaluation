@@ -26,6 +26,25 @@ proc pairBits(v: int): seq[uint8] {.role: truthBuilder.} =
     result[i] = uint8((v shr i) and 1)
     inc i
 
+proc splitMixBits(n: int, seed: uint64): seq[uint8] {.role: truthBuilder.} =
+  ## n: output bit count; seed: initial SplitMix64 state.
+  var
+    state: uint64 = seed
+    z: uint64 = 0'u64
+    i: int = 0
+    k: int = 0
+  result = newSeq[uint8](n)
+  while i < n:
+    state = state + 0x9e3779b97f4a7c15'u64
+    z = (state xor (state shr 30)) * 0xbf58476d1ce4e5b9'u64
+    z = (z xor (z shr 27)) * 0x94d049bb133111eb'u64
+    z = z xor (z shr 31)
+    k = 0
+    while k < 64 and i < n:
+      result[i] = uint8((z shr k) and 1'u64)
+      inc k
+      inc i
+
 suite "otter evaluation":
   # {.testKind: tkRegression, covers: "fftRadix2".}
   test "radix two transform preserves complex butterfly results":
@@ -319,3 +338,38 @@ suite "otter evaluation":
       discard chiSquare([1], [0.5, 0.5], 1)
     expect ContractDefect:
       discard chiSquare([1, 0], [1.0, 0.0], 1)
+
+  # {.testKind: tkRegression, covers: "overlappingTemplateTest".}
+  test "overlapping template probabilities match Hamano-Kanazawa and compound Poisson":
+    var
+      zeros: seq[uint8] = newSeq[uint8](1032 * 4)
+      ones: seq[uint8] = newSeqWith(1032 * 4, 1'u8)
+      r: NistResult = NistResult()
+      expected: float64 = 0.0
+      bits: seq[uint8] = splitMixBits(1_000_000, 0x9e3779b97f4a7c15'u64)
+    r = overlappingTemplateTest(zeros, 9, 1032)
+    expected = 4.0 * (1.0 / 0.364091 - 1.0)
+    check abs(r.statistic - expected) < 1.0e-10
+    r = overlappingTemplateTest(ones, 9, 1032)
+    expected = 4.0 * (1.0 / 0.139866 - 1.0)
+    check abs(r.statistic - expected) < 1.0e-10
+    zeros = newSeq[uint8](519 * 4)
+    ones = newSeqWith(519 * 4, 1'u8)
+    r = overlappingTemplateTest(zeros, 8, 519)
+    expected = 4.0 * (1.0 / exp(-1.0) - 1.0)
+    check abs(r.statistic - expected) < 1.0e-10
+    r = overlappingTemplateTest(ones, 8, 519)
+    expected = 4.0 * (1.0 / 0.14065661788858397 - 1.0)
+    check abs(r.statistic - expected) < 1.0e-10
+    r = overlappingTemplateTest(bits, 9, 1032)
+    check r.passed
+    check r.pValue > 0.01
+    r = overlappingTemplateTest(bits, 8, 519)
+    check r.passed
+    check r.pValue > 0.01
+    r = overlappingTemplateTest(newSeq[uint8](1_000_000), 9, 1032)
+    check not r.passed
+    check r.pValue == 0.0
+    r = overlappingTemplateTest(newSeqWith(1_000_000, 1'u8), 9, 1032)
+    check not r.passed
+    check r.pValue == 0.0
