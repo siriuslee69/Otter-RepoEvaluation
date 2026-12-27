@@ -2,6 +2,14 @@
 
 Commit Message: ready: production readiness checks, the user's own words, kept prompts
 
+
+## 2026-12-27 `regions`: big-region interaction opportunities
+
+Which large places of a UI could still take a quick gesture (mouse: press, middle, right, wheel, back, forward; finger: press,
+hold, four swipes). `code_stats/big_regions.nim` reads the measured pictures of `nimble testWindow` (build/**/<state>.json) or a
+phone's `uiautomator dump` (*.uix) and the handlers in the Sindri xml. Offers only, printed by ui-hints.sh as MAYBE BIG REGION.
+Tested: test_big_regions; run on Atlas-Taskbar and Atlas-Explorer. Not run on a real phone's dump.
+
 ## 2026-12-27 `ready`: is this repo fit for strangers, and whose words are in it
 
 What was asked: more checks for production readiness, and one of them for the user's own words.

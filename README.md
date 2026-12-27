@@ -1141,6 +1141,7 @@ repositories takes 6 s. Fixtures: `examples/across/{lower,upper}_repo`.
 
 ```sh
 ./bin/otter-repo-graph continuity <dir> [--json]   # exit 1 when one does
+./bin/otter-repo-graph regions <dir> [--finger] [--json]   # large places where the wheel, a button or a swipe does nothing
 ```
 
 Agent-Conventions/UI.md, "Continuity: nothing teleports", asks that a press

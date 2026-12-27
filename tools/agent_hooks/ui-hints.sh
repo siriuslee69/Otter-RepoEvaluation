@@ -43,6 +43,9 @@
 #                   can grow wants a seed, not a + in a header
 #   TAB ACTIONS     refresh, turn off, clear ... right under a row   12.15 Tabs
 #                   of tabs, where they pass for tabs (Sindri xml)
+#   BIG REGION      a large place, or one along the edge of the      7. Mouse, finger
+#                   screen, where the wheel, the middle button or a
+#                   swipe does nothing (`otter-repo-graph regions`)
 #   PLATFORM DIALOG the system's alert, toast or spinner            8. The parts
 #   SETTINGS        the program has a thing (a password, data,      8. Settings
 #                   sync, roles) and no control for it
@@ -258,6 +261,13 @@ acts=$(printf '%s\n' "$sindri" | grep -v '^$' | xargs -r awk '
   near > 0 { near-- }
   /<AkTabs|class="[^"]*tabs/ { near = 2 }' 2>/dev/null)
 hint TAB\ ACTIONS "something for the whole view stands right under the tabs and looks like one of them. Put it into the head, above the tabs, with a darker ground, a glyph and a word: AkAct (UI.md 12.15)." "$acts"
+
+# --- BIG REGION: room for one more quick gesture --------------------------------------------------------------
+#   Measured in the pictures of the window test (build/**/<state>.json), so nothing is said before that test ran.
+if [ -n "$sindri" ] && otterbin=$("$here/otter-build.sh" 2>/dev/null); then
+  regions=$(timeout "${OTTER_TIMEOUT:-240}" "$otterbin" regions "$root" 2>/dev/null | grep OPPORTUNITY | sed 's/^ *OPPORTUNITY //')
+  hint BIG\ REGION "a big-region interaction opportunity: a large place where a gesture still does nothing. A quick gesture there (the wheel steps to the neighbour, the middle button opens a second one, a swipe turns the page) saves a hotkey or a button. Take one, or say why not: otter: region <class> <reason> (UI.md 7)." "$regions"
+fi
 
 # --- SEED: separate add buttons ------------------------------------------------------------------------------
 #   A list that can grow gets a seed: an empty element of the list (same box, a plus, a soft accent colour) at the

@@ -74,6 +74,8 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "  otter_repo_graph ui [repoRoot] [--json]"
   echo "  otter_repo_graph continuity [repoRoot] [--json]"
   echo "      a press that hides the big thing its own button sits in (js/html, owlkettle)"
+  echo "  otter_repo_graph regions [repoRoot] [--finger] [--json]"
+  echo "      big-region interaction opportunities: large places where a button, the wheel or a swipe does nothing"
   echo "  otter_repo_graph kinds [repoRoot] [--json] [--layout] [--why TypeA TypeB] [--near Type]"
   echo "      types that are one type with a kind (CONVENTIONS.md, \"One type with a kind\"),"
   echo "      files that are one walk written twice (MIRRORS), hand-made (ok, X, err) (ANSWER SHAPES)"
@@ -319,6 +321,17 @@ proc runContinuity(args: seq[string]) {.role: actor,
       echo line
   if r.error.len > 0 or r.teleports().len > 0:
     quit(1)
+
+proc runRegions(args: seq[string]) {.role: actor, tag: "graph|stats|execution".} =
+  ## args: the words after `regions`. Offers, not mistakes: exit 0 either way, 2 when there is nothing to measure.
+  var
+    items: seq[string] = positionalArgs(args)
+    rootDir: string = (if items.len > 0: items[0] else: ".")
+    r: RegionReport = bigRegionsOf(rootDir, listAllSourceFiles(rootDir), flagPresent(args, "--finger"))
+  if flagPresent(args, "--json"): echo bigRegionsJson(r)
+  else:
+    for line in bigRegionLines(r): echo line
+  if r.error.len > 0: quit(2)
 
 proc dirsBeforeAndAfter(args: seq[string], mark: string):
     tuple[before, after: seq[string]] {.role: parser, tag: "graph|execution".} =
@@ -816,6 +829,8 @@ proc runCli*() {.role: orchestrator, tag: "graph|execution".} =
     runUi(rest)
   of "continuity":
     runContinuity(rest)
+  of "regions":
+    runRegions(rest)
   of "stamps":
     runStamps(rest)
   of "kinds":

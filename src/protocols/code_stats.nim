@@ -31,6 +31,7 @@ import ./code_stats/conventions
 import ./code_stats/ui_depth
 import ./code_stats/continuity_types
 import ./code_stats/continuity
+import ./code_stats/big_regions
 import ./code_stats/similar_types
 import ./code_stats/similar
 import ./code_stats/nesting
@@ -66,6 +67,7 @@ export conventions
 export ui_depth
 export continuity_types
 export continuity
+export big_regions
 export similar_types
 export similar
 export nesting
