@@ -1,6 +1,44 @@
 # Progress
 
-Commit Message: evaluation: fix overlappingTemplateTest compound Poisson probabilities
+Commit Message: ready: production readiness checks, the user's own words, kept prompts
+
+## 2026-12-27 `ready`: is this repo fit for strangers, and whose words are in it
+
+What was asked: more checks for production readiness, and one of them for the user's own words.
+Agents quote the person they work for in their notes; that is personal data and has to be named,
+not removed. An agent then rewords it, and the original can be kept to train and compare agents.
+
+```text
+  part                  where                                       why there
+  --------------------  ------------------------------------------  ---------------------------
+  whose words are these src/protocols/code_stats/user_words.nim     text in, finds out; no disk
+  the kept originals    src/protocols/code_stats/prompt_store.nim   writes OUTSIDE every repo
+  files and licences    src/protocols/code_stats/ready_files.nim    works on the list of tracked files
+  documents and tasks   src/protocols/code_stats/ready_docs.nim     reads README, docs, .nimble
+  all of it together    src/protocols/code_stats/ready.nim          one report, one heading per rule
+  for agents            tools/agent_hooks/ready-check.sh            same contract as door-check.sh
+```
+
+Built as planned: 12 headings, each with the way to clear it. `prompts keep / list / show` holds the
+originals in ~/.local/share/otter/prompts with the commits before and after the work. done-check
+shows the result as a note, never as FIX. Described in README "Ready", OTTER.md 5, PROJECTS.md.
+
+Read over every repo with a .nimble in the workspace, without changing one; that run corrected these rules:
+
+```text
+  misread                                      now
+  -------------------------------------------  ------------------------------------------
+  a chapter title quoted after `X.md`          no user words
+  a heading that quotes marks all below it     only a heading that announces does
+  "the user wants" in source (the app's user)  outside notes it must also sound typed
+  the GPL taken for the AGPL it mentions       the licence named first counts
+  Kotlin's `this@Screen.x`, `*.local`          no e-mail address
+```
+
+Two faults found on the way: the test list in the .nimble file said 31 names and held 32, so EVERY
+nimble task of this repo stopped with a type error; and a clone of `.` got a prompt file without a
+name (pinned by a test). Checked: `nimble test` exit 0, 461 OK, test_ready with 16 of them; the whole
+cycle by hand in a throwaway clone (found, kept, shown, worktree and diff from the printed lines).
 
 ## 2026-12-24 Fix overlappingTemplateTest probability model (SP 800-22 Rev. 1a)
 

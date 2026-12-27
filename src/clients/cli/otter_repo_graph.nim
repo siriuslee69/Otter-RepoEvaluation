@@ -10,6 +10,10 @@ import ../../otter_repo_evaluation
 import ../../protocols/trace_run
 import ../../protocols/machine_code
 import ../../protocols/code_stats/doors
+import ../../protocols/code_stats/ready_types
+import ../../protocols/code_stats/ready_files
+import ../../protocols/code_stats/ready
+import ../../protocols/code_stats/prompt_store
 import ../../protocols/code_stats/answer_fix_loop
 import ../../protocols/code_stats/decl_fix
 import ../../protocols/code_stats/exit_fix_loop
@@ -96,6 +100,11 @@ proc printUsage() {.role: helper, tag: "graph|execution".} =
   echo "  otter_repo_graph doors [repoRoot] [--json]"
   echo "      five rules about what a stranger's bytes may do: OUTSIDE NUMBER, OPEN DOOR, RE-READ,"
   echo "      SECRET BRANCH, NO DEADLINE (Nebel docs/attack_classes.md); exit 1 when something is found"
+  echo "  otter_repo_graph ready [repoRoot] [--json]"
+  echo "      may a stranger have this repo: the user's own words, paths of this machine, private files,"
+  echo "      licences, build files, pins, dead commands and links, docs; exit 1 when something is found"
+  echo "  otter_repo_graph prompts keep [repoRoot] [--at:path:line]... | list [repoRoot] [--json] | show <id>"
+  echo "      the original of a quote, kept outside every repo with the commits before and after the work"
   echo "  otter_repo_graph similar <folder>... [--across] [--by:shape|words|both] [--max-dist:0.15]"
   echo "      [--min-lines:10] [--max-lines:400] [--top:30] [--pairs:N] [--max-bucket:3000] [--json]"
   echo "      code that is alike across folders and languages (js ts rs go py c java), as vector"
@@ -590,6 +599,86 @@ proc runDoors(args: seq[string]) {.role: actor,
   if r.findings.len > 0:
     quit(1)
 
+proc runReady(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `ready`. May a stranger have this repository
+  ## (src/protocols/code_stats/ready.nim)? Exit 1 when there is something to do.
+  var
+    items: seq[string] = positionalArgs(args)
+    r: ReadyReport = readyReport(if items.len > 0: items[0] else: ".")
+  if r.error.len > 0:
+    echo r.error
+    quit(2)
+  if flagPresent(args, "--json"):
+    echo readyJson(r)
+  else:
+    for line in readyLines(r):
+      echo line
+  if r.total() > 0:
+    quit(1)
+
+proc keepCmd(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `prompts keep`: a repository, and `--at:path:line` for
+  ## single places. Without one, every quote that is found.
+  var
+    items: seq[string] = positionalArgs(args)
+    dir: string = if items.len > 0: items[0] else: "."
+    only: seq[string] = @[]
+    F: seq[WordsFind] = @[]
+    got: tuple[ok: bool, added: seq[KeptPrompt], known: int, err: string] =
+      (ok: false, added: @[], known: 0, err: "")
+  for a in args:
+    if a.startsWith("--at:"):
+      only.add(a[5 .. ^1])
+  for f in wordsFinds(dir, trackedFiles(dir)):
+    if only.len == 0 or (f.path & ":" & $f.line) in only:
+      F.add(f)
+  if F.len == 0:
+    echo "no quote found" & (if only.len > 0: " at " & only.join(", ") else: "")
+    quit(1)
+  got = keepPrompts(dir, F)
+  if not got.ok:
+    echo "not kept: " & got.err
+    quit(1)
+  for p in got.added:
+    echo p.id & "  " & p.path & ":" & $p.line
+  echo $got.added.len & " kept, " & $got.known & " known already: " &
+    storeFile(repoName(dir))
+
+proc listCmd(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `prompts list`: a repository, or nothing for all.
+  var
+    items: seq[string] = positionalArgs(args)
+    all: JsonNode = newJArray()
+  for p in keptPrompts(if items.len > 0: repoName(items[0]) else: ""):
+    all.add(promptJson(p))
+    if not flagPresent(args, "--json"):
+      echo p.id & "  " & p.day & "  " & p.repo & "  " & p.heading
+  if flagPresent(args, "--json"):
+    echo pretty(all)
+
+proc showCmd(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `prompts show`: one id.
+  var
+    items: seq[string] = positionalArgs(args)
+  for p in keptPrompts():
+    if items.len > 0 and p.id == items[0]:
+      echo promptLines(p).join("\n")
+      return
+  echo "no prompt of that id in " & storeFolder()
+  quit(1)
+
+proc runPrompts(args: seq[string]) {.role: actor, tag: "graph|execution".} =
+  ## args: the words after `prompts`: keep, list or show.
+  var
+    rest: seq[string] = if args.len > 1: args[1 .. ^1] else: @[]
+  case (if args.len > 0: args[0] else: "")
+  of "keep": keepCmd(rest)
+  of "list": listCmd(rest)
+  of "show": showCmd(rest)
+  else:
+    echo "Usage: otter_repo_graph prompts keep [repo] [--at:path:line]... | list [repo] [--json] | show <id>"
+    quit(2)
+
 proc runYields(args: seq[string]) {.role: actor,
     tag: "graph|execution".} =
   ## args: the words after `yields`. Every way one routine can end,
@@ -739,6 +828,10 @@ proc runCli*() {.role: orchestrator, tag: "graph|execution".} =
     runSimilar(rest)
   of "doors":
     runDoors(rest)
+  of "ready":
+    runReady(rest)
+  of "prompts":
+    runPrompts(rest)
   of "state":
     runState(rest)
   of "yields":

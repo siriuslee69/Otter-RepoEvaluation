@@ -111,7 +111,7 @@ proc reservedMail*(mail: string): bool {.role: parser, tag: "stats".} =
   var
     domain: string = mail[mail.rfind('@') + 1 .. ^1].toLowerAscii().strip(chars = {'.'})
     last: string = domain[domain.rfind('.') + 1 .. ^1]
-  result = last in ["example", "test", "invalid", "localhost"] or last.len < 2 or
+  result = last in ["example", "test", "invalid", "localhost", "local"] or last.len < 2 or
     not last.allCharsInSet(Letters) or
     domain in ["example.com", "example.org", "example.net"] or
     domain.endsWith(".example.com") or domain.endsWith(".example.org")

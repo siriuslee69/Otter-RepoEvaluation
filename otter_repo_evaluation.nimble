@@ -24,7 +24,7 @@ const
   cliEntry: string = "src/clients/cli/otter_repo_graph.nim"
 
 const
-  testPrograms: array[31, string] = [
+  testPrograms: array[33, string] = [
     "test_evaluation",
     "test_smoke",
     "test_repo_graph",
@@ -56,7 +56,8 @@ const
     "test_machine_code",
     "test_source_scans",
     "test_tracing",
-    "test_doors"]
+    "test_doors",
+    "test_ready"]
 
 task test, "Run the complete test list, excluding deliberate failure examples":
   for name in testPrograms:

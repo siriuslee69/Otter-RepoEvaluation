@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression checks for the whole-repo, UI and stop-hook checks.
-# {.testKind: tkRegression, covers: "repo-check.sh|ui-check.sh|done-check.sh|claude-stop-hook.sh".}
+# {.testKind: tkRegression, covers: "repo-check.sh|ui-check.sh|ready-check.sh|done-check.sh|claude-stop-hook.sh".}
 #
 # A small repository is built with ONE of each mistake in it. Every heading must
 # appear for the broken repo, and none for the repaired one.
@@ -128,5 +128,17 @@ else
 fi
 rc=0; bash "$hooks/done-check.sh" --quick "$r" > "$fx/done" || rc=$?
 [ "$rc" -eq 0 ] || { echo "hints stopped a hand-over"; cat "$fx/done"; exit 1; }
+
+# ready-check names the user's words, says how to clear them, and never stops a hand-over.
+printf '# Progress\n\n## today\n\nAsked: "make the list shorter for me please"\n' > agents/PROGRESS.md
+git add -A . && git commit -qm quote
+rc=0; out=$(OTTER_PROMPTS="$fx/prompts" bash "$hooks/ready-check.sh" "$r") || rc=$?
+[ "$rc" -eq 1 ] || { echo "ready-check found nothing"; exit 1; }
+for h in "USER WORDS — 1 place" "prompts keep" "agents/PROGRESS.md:5" "LICENCE"; do
+  printf '%s' "$out" | grep -q "$h" || { echo "ready-check missed: $h"; printf '%s\n' "$out"; exit 1; }
+done
+[ ! -e "$fx/prompts" ] || { echo "ready-check wrote into the store"; exit 1; }
+rc=0; bash "$hooks/ready-check.sh" "$fx" > /dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ]
 
 printf 'repo check regressions passed\n'

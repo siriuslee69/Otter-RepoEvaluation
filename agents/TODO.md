@@ -143,3 +143,10 @@ An item that is done is removed here and named in PROGRESS.md.
   done when: the gate exits 0 when the report holds no finding line, and 1 only when one is printed; a test feeds a clean repo and a repo with one finding.
   needs: nobody
   plan: count the finding lines in `$report` before the final `exit 1` (the header and footer lines are not findings); keep exit 2 for "not applicable".
+
+- [ ] `ready` names four things in this repo itself: 3 quotes of the user, one machine path (this file), two licence files, no docs on tests, benchmarks, statistics and layout.
+  why: the tool that asks others for this should pass its own check before the repo is handed out.
+  start: tools/agent_hooks/ready-check.sh .
+  done when: it prints nothing.
+  needs: nobody
+  plan: `prompts keep .` first, then reword the three places with their ids; LICENSE.txt and UNLICENSE hold the same kind of text, keep UNLICENSE; write the path in this file as ../Gaia-Keyboard; the four documents can start from the README's chapters.

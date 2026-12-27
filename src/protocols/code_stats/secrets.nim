@@ -272,7 +272,7 @@ proc userPathOf*(s: string): tuple[hit: bool, who: string]
       who.add(ch)
     # `/home/` on its own, or a placeholder, names nobody.
     if who.len > 0 and who notin ["user", "username", "you", "runner",
-        "root", "nixbld", "alice", "bob", "carol"]:
+        "root", "nixbld", "alice", "bob", "carol", "me", "name"]:
       return (hit: true, who: who)
 
 proc looksLikeEmail*(s: string): string {.role: parser,

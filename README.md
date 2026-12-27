@@ -1317,6 +1317,114 @@ What it cannot see: a number that travels through a field or a call; a secret un
 name; a wait on a socket that was made non-blocking elsewhere. Those stay with the lab runs
 (`evaluation/stress`) and with review.
 
+### Ready: may a stranger have this repository? 📦
+
+```sh
+./bin/otter-repo-graph ready <repo> [--json]      # exit 1 when there is something to do
+tools/agent_hooks/ready-check.sh <repo>           # the same, for agents (done-check shows it as a note)
+```
+
+It reads the files git tracks, because those are what a stranger gets, and changes none of
+them. Every heading prints how it is cleared. What the other checks say already (keys: the
+gate; leftovers, pins and borders: `repo-check.sh`) is not said again.
+
+```text
+  heading        what it found
+  -------------  ---------------------------------------------------------------------
+  USER WORDS     text the user typed, still word for word (Def. 1 below)
+  PERSONAL       a home folder with a name, an e-mail address, the folder this
+                 machine keeps its projects in
+  PRIVATE FILE   a private key, .env, userconfig.toml, a database, a log
+  LICENCE        none, two, or another one than configs/default.toml names
+  THIRD PARTY    a font, a folder below third_party/ or vendor/, or a submodule of
+                 somebody else, with no licence beside it and in no THIRD_PARTY file
+  BUILD FILE     compiler output in git, or a .gitignore that would let it in
+  DEPENDENCY     config.nims or the .nimble file looks for ../Name, and no submodule
+                 of that name exists: a fresh clone does not build
+  COMMAND        a document names a nimble task that does not exist
+  LINK           a document points to a file that is not there
+  DOCS           CONTRIBUTING.md, configs/default.toml, or a document below docs/ on
+                 tests, benchmarks, statistics or the code layout is missing
+  VERSION        the version typed a second time, in the .nimble file or below nix/
+  DEBUG          debugEcho or `when false:` in src/
+```
+
+**Def. 1 (user words).** A sentence the user wrote to an agent, copied into a file. It says
+who somebody is by how they write, so it counts as personal data. The same request in the
+agent's words does not:
+
+```text
+  flagged    Asked: "please dont resize the menus ever"
+  silent     Asked: the menus keep their size, whatever is in them
+```
+
+**Def. 2 (sign).** One thing that speaks for user words. Signs are added up; from 60 points on
+a place is reported, with its signs, so the number can be argued with:
+
+```text
+  sign                                                              points
+  ----------------------------------------------------------------  ------
+  a speaker is named: user: / (user / asked: / prompt: / nutzer:        45
+  the heading announces it: "Original prompt"                           30
+  only the word prompt stands nearby                                    15
+  set apart: "quotation marks" (also „ “ « ») or a > block              35
+             a code box below an announcement                           30
+             *cursive*                                                  25
+  sounds typed: i, dont, pls, make sure, bitte; an order; a small       20, two 35,
+             first letter                                               three 45
+```
+
+A quote alone (35) is mostly a button's label, a name alone (45) mostly an agent's sentence.
+Outside agent notes (`agents/`, CLAUDE.md, AGENTS.md) a speaker must be named as well, and in
+source only comments are read. It works by signs, so it can be wrong both ways: at 70 % look
+first, and a request copied without any mark is not seen.
+
+**What to do with a flagged quote.** Keep the original, then reword the place:
+
+```sh
+otter-repo-graph prompts keep .                            # all of them
+otter-repo-graph prompts keep . --at:agents/PROGRESS.md:42 # or one
+```
+
+```text
+  before   Asked: "please dont resize the menus ever"
+  after    Asked (p-1f0c9a3e55): the menus keep their size, whatever is in them
+```
+
+A quote that stays on purpose says why, on its line or on the line above. Without a reason
+the mark does not count:
+
+```text
+  <!-- otter: prompt keep the wording is the specification -->
+```
+
+**Def. 3 (kept prompt).** The original, stored outside every repository in
+`~/.local/share/otter/prompts/<repo>.jsonl`: one line of JSON each, readable by its owner only.
+`OTTER_PROMPTS` names another folder; one inside the repository is refused, because it would
+be committed one day. With each text stand the commit before the work and the commit that first held
+the text, so that another agent can be given the same task and compared:
+
+```sh
+otter-repo-graph prompts list [repo] [--json]   # without a repo: all of them
+otter-repo-graph prompts show p-1f0c9a3e55
+```
+
+```text
+  p-1f0c9a3e55  Demo-Repo  2026-12-01
+  from    agents/PROGRESS.md:42
+  under   2026-12-01 Menus
+
+  please dont resize the menus ever
+
+  start   git worktree add ../Demo-Repo-p-1f0c9a3e55 <commit before the work>
+  compare git diff <before> <after>
+```
+
+Two limits. The store holds what the note quoted, which can be a part of the prompt. And
+rewording changes the file of today only: older commits and commit messages keep the quote. A
+quote reworded BEFORE it is committed never gets there. `ready` names commit messages that seem to
+hold one in a HINT line.
+
 ### Constant time: does a secret steer the machine code? 🔐
 
 ```sh
@@ -1671,7 +1779,7 @@ The shared WebUI now uses qlacier-style floating menu shells: repo root search o
 - `nimble runTests`
   - run the same selected suite as `nimble test`.
 - `nimble buildtests`
-  - compile the same 23 programs in release mode.
+  - compile the same programs in release mode.
 - `nimble runStatistics`
   - check Otter's own file conventions and write full findings to
     `evaluation/statistics/conventions.json`.
@@ -1695,6 +1803,12 @@ The shared WebUI now uses qlacier-style floating menu shells: repo root search o
 - `./bin/otter-repo-graph doors <repo> [--json]`
   - OUTSIDE NUMBER, OPEN DOOR, RE-READ, SECRET BRANCH, NO DEADLINE (see "Doors" above);
     exit 1 when one is found. `tools/agent_hooks/door-check.sh` runs it for agents.
+- `./bin/otter-repo-graph ready <repo> [--json]`
+  - may a stranger have this repository: the user's own words, private files, licences, build
+    files, dead commands and links, documents (see "Ready" above); exit 1 when something is
+    found. `tools/agent_hooks/ready-check.sh` runs it for agents.
+- `./bin/otter-repo-graph prompts keep [repo] [--at:path:line]... | list [repo] [--json] | show <id>`
+  - the original of a flagged quote, kept outside every repository.
 - `nimble buildWebui`
   - build `bin/otter-repo-graph-webui`.
 - `nimble runWebui`

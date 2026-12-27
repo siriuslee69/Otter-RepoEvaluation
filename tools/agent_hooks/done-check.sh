@@ -22,6 +22,8 @@
 #   otter       otter-gate.sh --force            nesting, placeholders, dead code
 #   tests       nimble test                      a test failed, or none ran
 #   examples    nimble runExamples               an example no longer runs
+#   ready       ready-check.sh                   (never FIX) the user's own words, private
+#                                                files, licences, dead commands and links
 #   unpushed    git rev-list                     (never FIX: say it in the report)
 #
 # Fix every FIX line, run this again, and only then write the report. A line that
@@ -106,6 +108,16 @@ if [ "$quick" = 0 ]; then
     timeout "${DONE_EXAMPLE_TIMEOUT:-900}" nimble runExamples > "$log/examples" 2>&1; rc=$?
     [ $rc -ne 0 ] && { line examples FIX "an example failed (exit $rc)"; tail -15 "$log/examples" > "$log/exfail"; keep examples "$log/exfail" 15; } || line examples ok "all ran"
   fi
+fi
+
+if [ "$quick" = 0 ]; then
+  # A note, never FIX: a repo becomes ready when the user asks for it, and a quote
+  # of the user is named, not forbidden. Read it before the first push all the same.
+  "$here/ready-check.sh" "$root" > "$log/ready" 2>&1; rc=$?
+  if [ $rc -eq 1 ]; then line ready note "$(grep -cE '^[A-Z ]+ — [0-9]+ place' "$log/ready") heading(s) before a stranger may have this: $(grep -oE '^[A-Z ]+ — [0-9]+ place' "$log/ready" | sed 's/ — / /; s/ place//' | tr '\n' ',' | sed 's/,$//; s/,/, /g') (ready-check.sh .)"
+    words=$(grep -cE '^USER WORDS — ' "$log/ready" || true)
+    [ "${words:-0}" -gt 0 ] && { awk '/^USER WORDS/ {on = 1; print; next} /^[A-Z]/ {on = 0} on' "$log/ready" > "$log/words"; keep "ready: the user's own words" "$log/words" 20; }
+  elif [ $rc -eq 0 ]; then line ready ok "nothing keeps a stranger from using this"; fi
 fi
 
 todo=$(grep -cE '^- \[ \]' agents/TODO.md 2>/dev/null || true)
