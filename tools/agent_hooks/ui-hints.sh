@@ -41,6 +41,8 @@
 #                   50 (stay, tie, move; read by the same command)   continuity
 #   SEED            two or more separate add buttons: a list that    8. The seed
 #                   can grow wants a seed, not a + in a header
+#   TAB ACTIONS     refresh, turn off, clear ... right under a row   12.15 Tabs
+#                   of tabs, where they pass for tabs (Sindri xml)
 #   PLATFORM DIALOG the system's alert, toast or spinner            8. The parts
 #   SETTINGS        the program has a thing (a password, data,      8. Settings
 #                   sync, roles) and no control for it
@@ -247,6 +249,15 @@ if [ -n "$html$owl" ] && otterbin=$("$here/otter-build.sh" 2>/dev/null); then
 fi
 hint TELEPORT "a press hides the big thing its own button sits in. The user loses the button just pressed and has to look around again. The pressed thing stays and the rest makes room (UI.md 3, Continuity)." "$teleport"
 hint JUMP "a press keeps its button but the user still loses their place: the continuity score is under 50. Give the pressed thing and the new one a colour in common, put them side by side, and give the change 0.04 to 0.3 s (UI.md 3, Measuring continuity)." "$jump"
+
+# --- TAB ACTIONS: what acts on the whole view, right under the tabs ------------------------------------------
+sindri=$(git ls-files 'src/*.xml' 2>/dev/null | grep -vE "$skip|/res/" | have)
+acts=$(printf '%s\n' "$sindri" | grep -v '^$' | xargs -r awk '
+  FNR == 1 { near = 0 }
+  near > 0 && /<(Button|AkButton|AkPair)/ && /(text|left|right)="[^"]*(Refresh|Reload|Scan|Turn o|Clear|Empty|Rescan)/ { print FILENAME ":" FNR ": " substr($0, 1, 110) }
+  near > 0 { near-- }
+  /<AkTabs|class="[^"]*tabs/ { near = 2 }' 2>/dev/null)
+hint TAB\ ACTIONS "something for the whole view stands right under the tabs and looks like one of them. Put it into the head, above the tabs, with a darker ground, a glyph and a word: AkAct (UI.md 12.15)." "$acts"
 
 # --- SEED: separate add buttons ------------------------------------------------------------------------------
 #   A list that can grow gets a seed: an empty element of the list (same box, a plus, a soft accent colour) at the
