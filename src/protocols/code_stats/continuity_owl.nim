@@ -42,6 +42,7 @@
 import std/[os, strutils, tables]
 
 import runePragmas
+import skuld
 import ../repo_graph/io_utils
 import ./continuity_types
 import ./continuity_guard
@@ -134,27 +135,23 @@ proc assignments(M: Model, s: PressSite): tuple[home, away: Table[string,
   result.home[s.effect.field] = M.T.homes[M.T.fieldEnum[s.effect.field]]
   result.away[s.effect.field] = s.effect.member
 
-proc climbOne(M: Model, cur: string, depth: var Table[string, int],
-    queue: var seq[string]) {.role: actor, tag: "stats".} =
-  ## M: the menu's parts   cur: a builder   depth: steps up from the start
-  ## queue: builders still to visit. Adds every builder that inserts `cur`.
-  for e in M.up.getOrDefault(cur):
-    if e.parent notin depth:
-      depth[e.parent] = depth[cur] + 1
-      queue.add(e.parent)
-
 proc upDepths(M: Model, name: string): Table[string, int] {.role: parser,
     tag: "stats".} =
   ## M: the menu's parts   name: a builder.
   ## Every builder above it (one that inserts it, or inserts one that does)
   ## and how many steps up that is.
   var
-    queue: seq[string] = @[name]
-    i: int = 0
-  result = {name: 0}.toTable
-  while i < queue.len and queue.len < 500:
-    climbOne(M, queue[i], result, queue)
-    i = i + 1
+    up: Named = newNamed()
+    far: seq[int] = @[]
+  discard up.put(name)
+  for child, E in M.up:
+    for e in E:
+      up.wire(child, e.parent)
+  far = steps(up.graph.after, [up[name]])
+  result = initTable[string, int]()
+  for i in 0 ..< far.len:
+    if far[i] >= 0:
+      result[up.names[i]] = far[i]
 
 proc hopsBuilders(M: Model, a, b: string): int {.role: parser, tag: "stats".} =
   ## M: the menu's parts   a, b: two builders. The steps from a up to a builder

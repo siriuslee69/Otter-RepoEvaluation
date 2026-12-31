@@ -32,6 +32,7 @@ source_hash() {
         "$OTTER_HOME/../Var-Invariants" "$OTTER_HOME/submodules/Rune-Pragmas" \
         "$OTTER_HOME/../Rune-Pragmas" "$OTTER_HOME/submodules/Nimble-Tasks" \
         "$OTTER_HOME/../Nimble-Tasks" \
+        "$OTTER_HOME/submodules/Skuld-GraphOrder" "$OTTER_HOME/../Skuld-GraphOrder" \
         "$OTTER_HOME/submodules/Var-Invariants/submodules/Rune-Pragmas"; do
       for tree in "$base/src" "$base/meta" "$base/configs"; do
         [ -d "$tree" ] || continue

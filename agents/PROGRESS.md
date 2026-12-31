@@ -1,6 +1,12 @@
 # Progress
 
-Commit Message: ready: production readiness checks, the user's own words, kept prompts
+Commit Message: Walks through calls and menus come from Skuld-GraphOrder
+
+## 2026-12-31 Walks from Skuld
+
+`blast` (who calls it, how far away), the reach of a test (`pipeline.reachedBy`) and the way between two builders of a menu
+(`continuity_owl.upDepths`) had a walk of their own each. They use Skuld-GraphOrder now. `call_depth` keeps its own: it counts depth
+inside of rings and names them. Tested: five affected test files; blast and continuity give the same as the binary before, on five repos.
 
 
 ## 2026-12-27 `regions`: big-region interaction opportunities

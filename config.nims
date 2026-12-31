@@ -33,6 +33,12 @@ if dirExists(thisDir() & "/../Var-Invariants/src"):
 if dirExists(thisDir() & "/submodules/Var-Invariants/src"):
   switch("path", thisDir() & "/submodules/Var-Invariants/src")
 
+## Walks through graphs (who reaches whom, how many steps away): Skuld.
+if dirExists(thisDir() & "/../Skuld-GraphOrder/src"):
+  switch("path", thisDir() & "/../Skuld-GraphOrder/src")
+if dirExists(thisDir() & "/submodules/Skuld-GraphOrder/src"):
+  switch("path", thisDir() & "/submodules/Skuld-GraphOrder/src")
+
 ## Build settings use the shared reader, as in Proto-RepoTemplate.
 when fileExists(thisDir() & "/../Nimble-Tasks/src/preset.nims"):
   include "../Nimble-Tasks/src/preset.nims"

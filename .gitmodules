@@ -13,3 +13,6 @@
 [submodule "submodules/Rune-Pragmas"]
 	path = submodules/Rune-Pragmas
 	url = https://github.com/siriuslee69/Rune-Pragmas.git
+[submodule "submodules/Skuld-GraphOrder"]
+	path = submodules/Skuld-GraphOrder
+	url = https://github.com/siriuslee69/Skuld-GraphOrder.git

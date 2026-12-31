@@ -20,6 +20,7 @@ import ./types
 import ../repo_graph/io_utils
 import ../repo_graph/types as graphTypes
 import runePragmas
+import skuld
 
 const
   roleLabels*: array[12, array[2, string]] = [
@@ -322,37 +323,29 @@ proc nameIndex*(A: seq[FunctionInfo]): Table[string, seq[string]]
     result[row.name].add(row.id)
 
 
-proc calleeIndex*(A: seq[CallEdge]): Table[string, seq[string]]
+proc calleeIndex*(A: seq[CallEdge]): Named
     {.role: truthBuilder, tag: "stats".} =
   ## A: the call graph. Who each routine calls, ready to walk.
-  result = initTable[string, seq[string]]()
+  result = newNamed()
   for row in A:
-    if not result.hasKey(row.callerId):
-      result[row.callerId] = @[]
-    result[row.callerId].add(row.calleeId)
+    result.wire(row.callerId, row.calleeId)
 
 
-proc reachedBy*(seeds: seq[string], edges: Table[string, seq[string]]):
+proc reachedBy*(seeds: seq[string], calls: Named):
     HashSet[string] {.role: truthBuilder, tag: "stats".} =
-  ## seeds: the routines one test calls directly. edges: who calls whom.
+  ## seeds: the routines one test calls directly. calls: who calls whom.
   ## Everything the test can set running, not only what it names, so a
   ## helper three calls down still counts as tested.
   var
-    queue: seq[string] = seeds
-    head: int = 0
-    node: string = ""
+    starts: seq[int] = @[]
   result = initHashSet[string]()
-  while head < queue.len:
-    node = queue[head]
-    head = head + 1
-    if node in result:
-      continue
-    result.incl(node)
-    if not edges.hasKey(node):
-      continue
-    for row in edges[node]:
-      if row notin result:
-        queue.add(row)
+  for row in seeds:
+    # one that calls nothing and is called by nothing is in no wire
+    result.incl(row)
+    if row in calls:
+      starts.add(calls[row])
+  for x in calls.graph.below(starts).numbers:
+    result.incl(calls.names[x])
 
 
 proc seedsOf*(t: TestInfo, names: Table[string, seq[string]]): seq[string]
@@ -386,7 +379,7 @@ proc walkTests*(A: seq[FunctionInfo], tests: var seq[TestInfo],
   ## call graph the walk follows.
   var
     names: Table[string, seq[string]] = nameIndex(A)
-    graph: Table[string, seq[string]] = calleeIndex(edges)
+    graph: Named = calleeIndex(edges)
     live: HashSet[string] = initHashSet[string]()
     known: HashSet[string] = initHashSet[string]()
     i: int = 0

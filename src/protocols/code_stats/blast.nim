@@ -54,6 +54,7 @@ import std/[algorithm, sets, strutils, tables]
 
 import ../repo_graph/types as graphTypes
 import runePragmas
+import skuld
 
 const
   defaultCallerDepth*: int = 2
@@ -219,27 +220,27 @@ proc callersOf(g: RepoGraph, targetIds: HashSet[string], n: int):
   ## shorter distance. That matters: distance is the whole point, and
   ## the nearest caller is the one most likely to break.
   var
-    byId = initTable[string, FunctionInfo]()
-    seen: HashSet[string] = targetIds
-    frontier: HashSet[string] = targetIds
-    nextUp: HashSet[string] = initHashSet[string]()
+    calls: Named = newNamed()
+    starts: seq[int] = @[]
+    far: seq[int] = @[]
+    f: FunctionInfo
     depth: int = 1
   result = @[]
+  # a routine is wired once; one called from outside the tree has no entry
   for f in g.functions:
-    byId[f.id] = f
-  while depth <= n and frontier.len > 0 and result.len < maxNodes:
-    nextUp = initHashSet[string]()
-    for e in g.edges:
-      if e.calleeId notin frontier or e.callerId in seen:
+    discard calls.put(f.id)
+  for e in g.edges:
+    calls.wire(e.calleeId, e.callerId)
+  for id in targetIds:
+    starts.add(calls.put(id))
+  far = steps(calls.graph.after, starts, most = n)
+  while depth <= n and result.len < maxNodes:
+    for i in 0 ..< g.functions.len:
+      f = g.functions[i]
+      if far[calls[f.id]] != depth:
         continue
-      nextUp.incl(e.callerId)
-    for id in nextUp:
-      seen.incl(id)
-      if not byId.hasKey(id):
-        continue
-      result.add(BlastNode(name: byId[id].name, path: byId[id].sourcePath,
-        line: byId[id].lineStart, depth: depth, role: roleName(byId[id])))
-    frontier = nextUp
+      result.add(BlastNode(name: f.name, path: f.sourcePath,
+        line: f.lineStart, depth: depth, role: roleName(f)))
     depth = depth + 1
 
 proc addCallArguments(perPos: var Table[int, ArgumentEvidence],
